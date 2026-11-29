@@ -1,7 +1,6 @@
 # Release integration
 
-Follow the [shared AEON 0.17.0 checklist](https://github.com/AltoPelago/roadmap/blob/main/aeon/work-in-progress/release-0.17.0-checklist.md)
-for the coordinated beta → RC → stable cycle. This repository keeps its own
+Follow the coordinated beta → RC → stable cycle. This repository keeps its own
 revision/version; it does not inherit AEON's package number or imply simultaneous
 publication.
 
@@ -36,13 +35,16 @@ row accepted until the required evidence for its exact combination is retained.
 
 ## Published RC preparation
 
-The candidate pins public AEON npm `0.17.0` in the root highlighter/lexer
-and ALOG compiler graphs. [RC integration](docs/stable-registry-integration.md)
-records the exact inputs and distinct source, registry and packaged-host gates.
-Old private archives below are retained historical evidence, not active pins.
-Registry availability alone does not qualify an editor extension or install it.
-The candidate remains under independent review; coordinated stable adoption and
-production deployment are separate gates. Existing budgets and targets remain.
+The browser highlighter and lexer and the ALOG compiler graph pin public AEON
+npm `0.18.0-rc.1` from the [signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/46288951742).
+The ALOG compiler graph resolves SANSA `0.16.0-rc.1`. The root and ALOG lockfiles
+record the public tarballs and their integrity values. The web component pins
+the same highlighter for standalone installation.
+
+This qualification covers the registry consumers. The separately source-built
+language server and editor packages have their own build and packaging checks.
+The [0.17.0 stable integration](docs/stable-registry-integration.md) records
+the prior release's inputs.
 
 ## Historical shared browser highlighter qualification
 

@@ -1,7 +1,6 @@
 # AEON Tooling Workspace
 
-See [release integration](RELEASING.md) for beta/RC/stable acceptance and the
-shared AEON 0.17.0 checklist.
+See [release integration](RELEASING.md) for beta/RC/stable acceptance.
 
 This repository is the maintained tooling workspace for AEON.
 
@@ -25,14 +24,13 @@ the current editor grammar subset, compiler-backed LSP literal handling and
 intentional native-event schema denial. Property parsing does not establish
 full editor presentation, evaluation or installed-artifact acceptance.
 
-## Published stable integration
+## Published candidate integration
 
-The explicit AEON 0.17.0 candidate uses exact published RC2 highlighter, lexer
-and ALOG compiler packages. Run `npm ci --ignore-scripts` at the root and
-`npm run install:adapters` for the separate adapter graphs. The old private
-highlighter archives are historical inputs, not the active install graph.
-See [RC inputs and verification boundaries](docs/stable-registry-integration.md).
-Own tooling versions and editor/parser admission contracts stay unchanged.
+The browser highlighter, lexer, and ALOG compiler use exact published AEON
+`0.18.0-rc.1` packages. Run `npm ci --ignore-scripts` at the root and
+`npm run install:adapters` for the separate adapter graphs. See
+[release integration](RELEASING.md#published-rc-preparation) for the package
+origins and verification scope.
 
 ## Validation
 

@@ -6,6 +6,6 @@
     "test": "node --test highlight.test.mjs"
   },
   "peerDependencies": {
-    "@altopelago/aeon-highlight": "^0.17.0-rc.1"
+    "@altopelago/aeon-highlight": "0.18.0-rc.1"
   }
 }
