@@ -17,6 +17,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@altopelago/aeon-core": "0.18.0-rc.1"
+    "@altopelago/aeon-core": "0.18.0"
   }
 }

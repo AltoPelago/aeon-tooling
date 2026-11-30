@@ -27,7 +27,7 @@ full editor presentation, evaluation or installed-artifact acceptance.
 ## Published candidate integration
 
 The browser highlighter, lexer, and ALOG compiler use exact published AEON
-`0.18.0-rc.1` packages. Run `npm ci --ignore-scripts` at the root and
+`0.18.0` packages. Run `npm ci --ignore-scripts` at the root and
 `npm run install:adapters` for the separate adapter graphs. See
 [release integration](RELEASING.md#published-rc-preparation) for the package
 origins and verification scope.
