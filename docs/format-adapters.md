@@ -49,12 +49,10 @@ Lone CR, missing/trailing fields, containers, assignments, multiline/backtick
 text, semantic comments and explicit scalar annotations are rejected.
 `requireHeader: false` is an explicit external-version-context option.
 
-The parser delegates scalar validation and portable projection to the published
-AEON Core `0.18.0-rc.1` compiler from the public npm registry for scalar parsing.
-Empty wrapper keys are produced directly as portable AES; the compiler never
-needs to parse them. Integration checks use the selected public RC compiler in
-the documented sibling layout. This is distinct from standalone adapter
-packaging and from later stable adoption.
+The parser delegates scalar validation and portable projection to AEON Core
+`0.18.0` from the public npm registry. The adapter emits empty wrapper keys
+directly as portable AES. The broader format adapter integration checks use
+built sibling repositories as described in the setup instructions.
 
 `alogToAes` validates the entire finite input before returning. `alogToAesStream`
 accepts a byte iterable and yields bounded event batches under backpressure.

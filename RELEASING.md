@@ -33,11 +33,11 @@ artifact digests, skips and verification limits in the shared checklist. Local
 builds and tarballs do not establish registry availability. Do not mark a release
 row accepted until the required evidence for its exact combination is retained.
 
-## Published RC preparation
+## Published stable registry inputs
 
 The browser highlighter and lexer and the ALOG compiler graph pin public AEON
-npm `0.18.0-rc.1` from the [signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/46288951742).
-The ALOG compiler graph resolves SANSA `0.16.0-rc.1`. The root and ALOG lockfiles
+npm `0.18.0` from the [signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/46425359079).
+The ALOG compiler graph resolves SANSA `0.16.0`. The root and ALOG lockfiles
 record the public tarballs and their integrity values. The web component pins
 the same highlighter for standalone installation.
 
@@ -48,7 +48,7 @@ the prior release's inputs.
 
 ## Historical shared browser highlighter qualification
 
-The following records the earlier private-archive qualification. Current RC
+The following records the earlier private-archive qualification. Current stable
 inputs and remaining acceptance gates are described above.
 
 The code-block shell imports the implementation-backed AEON renderer. Its
