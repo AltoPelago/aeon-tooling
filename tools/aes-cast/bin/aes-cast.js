@@ -24,8 +24,11 @@ try {
     process.stdout.write(castTelex(source, policy));
   }
 } catch (error) {
-  const { code = 'CAST_IO_ERROR', message, detailCode, rule, firstRule, path, record, line } = error;
-  process.stderr.write(JSON.stringify({ code, message, detailCode, rule, firstRule, path, record, line }) + '\n');
+  const { code = 'CAST_IO_ERROR', message, detailCode, rule, firstRule, path, record, line,
+    field, counter, observed, limit } = error;
+  process.stderr.write(JSON.stringify({
+    code, message, detailCode, rule, firstRule, path, record, line, field, counter, observed, limit,
+  }) + '\n');
   process.exitCode = code === 'CAST_USAGE' ? 2 : 1;
 }
 

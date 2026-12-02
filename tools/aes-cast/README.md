@@ -1,9 +1,11 @@
 # AES Casting Tool
 
 Apply a policy to complete, body-only portable AES (`aes.complete.v1`). The
-standalone CLI reads and emits Telex. The library also works directly with
-portable AES event records. An adapter, AEOS validator, or serializer can
-run before or after casting as needed.
+standalone CLI reads and emits Telex using the published AEON AES codec
+(0.18.0). This codec requires nonempty tags on node records. The library
+also works directly with portable AES event records admitted by that
+codec. An adapter, AEOS validator, or serializer can run before or after
+casting as needed.
 
 From the `aeon-tooling` root, install with Node.js 20 or newer.
 
@@ -67,9 +69,10 @@ in both policies.
 
 - A selector starts at `$` and uses SANSA members, exact indexes, and direct
   child wildcards (`.*`). Each concrete step must exist on every matched
-  branch. An existing empty container contributes zero matches. Attributes
-  are outside the selector domain. Containers, references and separators
-  are outside the casting operand domain.
+  branch. Exact indexes follow the SANSA v1 ceiling of 999,999. A wildcard
+  expands the indexes present in the AES stream. An existing empty container
+  contributes zero matches. Attributes are outside the selector domain.
+  Containers, references and separators are outside the casting operand domain.
 - `fromKind` is required. Omit `fromDatatype` to accept any declaration, use
   `null` to require an undeclared datatype, or give the full portable
   descriptor, such as `record<string>["v1"]`. A descriptor guard compares
@@ -102,6 +105,8 @@ const derivedTelex = castTelex(telexText, policy);
 ```
 
 Pass a policy object and an array of body event objects or a Telex string.
+An optional third argument with `limits` overrides the AES codec defaults.
+Byte and line limits apply to Telex input and output.
 Treat event objects as read-only. The returned event array shares unchanged
 records with its input. Failures throw `AesCastError` with a `code` and
 context such as the one-based `rule` number and `path`. The CLI writes the

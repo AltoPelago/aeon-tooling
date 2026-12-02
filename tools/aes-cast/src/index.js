@@ -1,4 +1,6 @@
-import { COMPLETE_AES_PROFILE, encodeTelex, parseTelex, validateTelexRecords } from '@altopelago/aeon-aes';
+import {
+  COMPLETE_AES_PROFILE, encodeTelex, formatDatatypeDescriptor, normalizeTelexLimits, parseTelex, validateTelexRecords,
+} from '@altopelago/aeon-aes';
 import { AesCastError } from './error.js';
 import { castEvent, compilePolicy } from './policy.js';
 import { indexEvents, selectEvents } from './select.js';
@@ -9,12 +11,22 @@ export { AesCastError } from './error.js';
  * Apply a policy to complete body-only portable AES records.
  * Returns a new array and treats the input records as read-only.
  */
-export function castAes(records, policy) {
-  const rules = compilePolicy(policy);
+export function castAes(records, policy, options = {}) {
+  return castRecords(records, policy, readLimits(options)).records;
+}
+
+function castRecords(records, policy, limits, checkOutput) {
+  const rules = compilePolicy(policy, limits);
+  if (Array.isArray(records) && records.length > limits.maxEvents) {
+    throw new AesCastError('CAST_INVALID_INPUT', 'AES event count exceeds the configured limit', {
+      detailCode: 'AES_LIMIT_EXCEEDED', counter: 'max_events', observed: records.length, limit: limits.maxEvents,
+    });
+  }
   if (!Array.isArray(records) || records.some(record => record instanceof Map)) {
     throw new AesCastError('CAST_INVALID_INPUT', 'Expected an array of portable AES event objects');
   }
-  validateRecords(records, 'CAST_INVALID_INPUT');
+  validateRecords(records, 'CAST_INVALID_INPUT', limits);
+  checkUnicode(records);
 
   const index = indexEvents(records, rules.some(({ steps }) => steps.includes(null)));
   const selected = new Map();
@@ -28,37 +40,101 @@ export function castAes(records, policy) {
       selected.set(event.path, rule);
     }
   }
-  const output = records.map(event => {
+  const output = [];
+  for (const event of records) {
     const rule = selected.get(event.path);
-    return rule ? castEvent(event, rule) : event;
-  });
-  validateRecords(output, 'CAST_INVALID_OUTPUT', selected);
-  return output;
+    const derived = rule ? castEvent(event, rule, limits) : event;
+    checkOutput?.(derived, rule?.rule);
+    output.push(derived);
+  }
+  validateRecords(output, 'CAST_INVALID_OUTPUT', limits, selected);
+  return { records: output, selected };
 }
 
 /** Decode Telex, apply a casting policy and encode the validated result. */
-export function castTelex(source, policy) {
+export function castTelex(source, policy, options = {}) {
+  const limits = readLimits(options);
   let parsed;
   try {
-    parsed = parseTelex(source);
+    parsed = parseTelex(source, { limits });
   } catch (cause) {
-    throw new AesCastError('CAST_INVALID_INPUT', cause.message, { detailCode: cause.code, line: cause.line, cause });
+    throw telexError('CAST_INVALID_INPUT', cause);
   }
   if (parsed.profile !== COMPLETE_AES_PROFILE || parsed.projection !== null) {
     throw new AesCastError('CAST_UNSUPPORTED_PROFILE', 'Casting requires complete, body-only AES');
   }
-  const records = castAes(parsed.records, policy);
+  const profile = parsed.profileExplicit ? COMPLETE_AES_PROFILE : undefined;
+  const { records, selected } = castRecords(parsed.records, policy, limits, telexPayloadBudget(limits, profile));
   try {
-    return encodeTelex(records, parsed.profileExplicit ? { profile: COMPLETE_AES_PROFILE } : {});
+    return encodeTelex(records, { limits, profile });
   } catch (cause) {
-    throw new AesCastError('CAST_INVALID_OUTPUT', cause.message, { detailCode: cause.code, cause });
+    const path = pathAtTelexLine(records, profile, cause.line);
+    throw telexError('CAST_INVALID_OUTPUT', cause, { path, rule: selected.get(path)?.rule });
   }
 }
 
-function validateRecords(records, code, selected) {
-  const result = validateTelexRecords(records, { profile: COMPLETE_AES_PROFILE, projection: null });
-  if (!result.valid) {
-    const { code: detailCode, message, path, record } = result.diagnostics[0];
-    throw new AesCastError(code, message, { detailCode, record, path, rule: selected?.get(path)?.rule });
+function readLimits(options) {
+  try {
+    return normalizeTelexLimits(options);
+  } catch (cause) {
+    throw new AesCastError('CAST_INVALID_LIMITS', cause.message, { cause });
   }
+}
+
+function validateRecords(records, code, limits, selected) {
+  const result = validateTelexRecords(records, { limits, profile: COMPLETE_AES_PROFILE, projection: null });
+  if (!result.valid) {
+    const { code: detailCode, message, path, record, field, counter, observed, limit } = result.diagnostics[0];
+    throw new AesCastError(code, message, {
+      detailCode, record, path, field, counter, observed, limit, rule: selected?.get(path)?.rule,
+    });
+  }
+}
+
+function checkUnicode(records) {
+  for (const [record, event] of records.entries()) {
+    for (const field of ['value', 'identity']) {
+      if (event[field] !== undefined && !event[field].isWellFormed()) {
+        throw new AesCastError('CAST_INVALID_INPUT', 'AES text must contain only Unicode scalar values', {
+          detailCode: 'AES_INVALID_UNICODE_SCALAR', path: event.path, record, field,
+        });
+      }
+    }
+  }
+}
+
+function telexPayloadBudget(limits, profile) {
+  const limit = limits.maxDecodedPayloadBytes;
+  let observed = profile === undefined ? 0 : Buffer.byteLength(profile);
+  return (event, rule) => {
+    // Telex counts the compact datatype once in place of its three logical fields.
+    const { datatype, generics, clarifiers, ...fields } = event;
+    for (const value of Object.values(fields)) observed += Buffer.byteLength(value);
+    if (datatype !== undefined) {
+      observed += Buffer.byteLength(formatDatatypeDescriptor({ datatype, generics, clarifiers }, { limits }));
+    }
+    if (observed > limit) {
+      throw new AesCastError('CAST_INVALID_OUTPUT', 'Telex decoded payload exceeds the configured limit', {
+        detailCode: 'TELEX_LIMIT_EXCEEDED', counter: 'max_decoded_payload_bytes', observed, limit,
+        path: event.path, rule,
+      });
+    }
+  };
+}
+
+function pathAtTelexLine(records, profile, line) {
+  // The canonical encoder emits a preamble, optional profile, and a blank line
+  // before record stanzas. Each datatype's three logical fields use one line.
+  let start = profile === undefined ? 3 : 4;
+  if (line === undefined || line < start) return undefined;
+  for (const event of records) {
+    const end = start + Object.keys(event).length - (event.datatype === undefined ? 0 : 2);
+    if (line < end) return line >= start ? event.path : undefined;
+    start = end + 1;
+  }
+}
+
+function telexError(code, cause, context = {}) {
+  const { code: detailCode, line, counter, observed, limit } = cause;
+  return new AesCastError(code, cause.message, { detailCode, line, counter, observed, limit, cause, ...context });
 }

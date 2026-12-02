@@ -12,6 +12,9 @@ export function compileSelector(selector, rule) {
   if (typeof selector !== 'string') {
     throw new AesCastError('CAST_INVALID_SELECTOR', 'Expected a SANSA selector string', { rule });
   }
+  if (selector.includes(':') && hasQualifier(selector)) {
+    throw new AesCastError('CAST_UNSUPPORTED_SELECTOR', 'Casting selectors do not accept qualifiers', { rule });
+  }
   const result = parseAddress(selector);
   if (!result.ok) {
     const diagnostic = result.errors[0];
@@ -28,6 +31,17 @@ export function compileSelector(selector, rule) {
     return formatPath({ segments: [step.type === 'member' ?
       { type: 'member', key: step.name } : { type: 'index', index: step.index }] });
   });
+}
+
+function hasQualifier(selector) {
+  let quoted = false;
+  for (let index = 0; index < selector.length; index += 1) {
+    const character = selector[index];
+    if (quoted && character === '\\') index += 1;
+    else if (character === '"') quoted = !quoted;
+    else if (!quoted && character === ':') return true;
+  }
+  return false;
 }
 
 export function indexEvents(records, needsWildcards) {

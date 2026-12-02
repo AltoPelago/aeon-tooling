@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { encodeTelex, parseDatatypeDescriptor, parseTelex, validateTelexRecords } from '@altopelago/aeon-aes';
+import {
+  COMPLETE_AES_PROFILE, encodeTelex, parseDatatypeDescriptor, parseTelex, validateTelexRecords,
+} from '@altopelago/aeon-aes';
 import { jsonToAes, jsonToTelex } from '../../../converters/format-adapters/json-core/src/index.js';
 import { AesCastError, castAes, castTelex } from '../src/index.js';
 
@@ -146,6 +148,87 @@ test('checks the complete body profile at both entry points', () => {
     { code: 'CAST_UNSUPPORTED_PROFILE' });
   assert.throws(() => castTelex('not telex', policy),
     { code: 'CAST_INVALID_INPUT', detailCode: 'TELEX_INVALID_PREAMBLE', line: 1 });
+});
+
+test('accepts supplementary Unicode and rejects malformed native text', () => {
+  const policy = { rules: [] };
+  const event = string('$.text', '𝄞\0🙂', { identity: '項目🙂' });
+  assert.deepEqual(castAes([event], policy), [event]);
+  assert.deepEqual(parseTelex(castTelex(encodeTelex([event]), policy)).records, [event]);
+  for (const [field, text] of [['value', '\ud800'], ['identity', 'id\udfff']]) {
+    assert.throws(() => castAes([{ ...event, [field]: text }], policy), {
+      code: 'CAST_INVALID_INPUT', detailCode: 'AES_INVALID_UNICODE_SCALAR', path: event.path, field,
+    });
+  }
+});
+
+test('rejects qualifier syntax before parsing while allowing colons in quoted members', () => {
+  const path = '$.[' + JSON.stringify('a\\":é') + ']';
+  const record = string(path, 'value');
+  const rule = { selector: path, fromKind: 'StringLiteral', toDatatype: 'tag' };
+  assert.equal(castAes([record], { rules: [rule] })[0].datatype, 'tag');
+  for (const qualifier of [':example', ':example(other(value))', ':']) {
+    assert.throws(() => castAes([record], { rules: [{ ...rule, selector: path + qualifier }] }),
+      { code: 'CAST_UNSUPPORTED_SELECTOR', message: 'Casting selectors do not accept qualifiers', rule: 1 });
+  }
+});
+
+test('rejects oversized native arrays before inspecting their records', () => {
+  const policy = { rules: [] };
+  const options = { limits: { maxEvents: 2 } };
+  const admitted = [string('$.one', '1'), string('$.two', '2')];
+  assert.deepEqual(castAes(admitted, policy, options), admitted);
+  for (const length of [4, 8]) {
+    let reads = 0;
+    const records = new Array(length).fill(admitted[0]);
+    Object.defineProperty(records, '0', { get() { reads += 1; return admitted[0]; } });
+    assert.throws(() => castAes(records, policy, options), {
+      code: 'CAST_INVALID_INPUT', detailCode: 'AES_LIMIT_EXCEEDED', counter: 'max_events', observed: length, limit: 2,
+    });
+    assert.equal(reads, 0);
+  }
+});
+
+test('counts the projected Telex payload before staging more records', t => {
+  const datatype = 'label["' + '𝄞'.repeat(24) + '"]';
+  const rule = { selector: '$.*', fromKind: 'StringLiteral', toDatatype: datatype };
+  const records = Array.from({ length: 8 }, (_, index) => string('$.item' + index, '1'));
+  const profile = COMPLETE_AES_PROFILE;
+  const encode = events => encodeTelex(events, { profile });
+  const bytesPerEvent = Buffer.byteLength('$.item0StringLiteral1' + datatype);
+  const limit = Buffer.byteLength(profile) + bytesPerEvent * 2;
+  const options = { limits: { maxDecodedPayloadBytes: limit } };
+  assert.equal(parseTelex(castTelex(encode(records.slice(0, 2)), { rules: [rule] }, options)).records.length, 2);
+
+  for (const length of [4, 8]) {
+    const clone = t.mock.method(globalThis, 'structuredClone');
+    try {
+      assert.throws(() => castTelex(encode(records.slice(0, length)), { rules: [rule] }, options), {
+        code: 'CAST_INVALID_OUTPUT', detailCode: 'TELEX_LIMIT_EXCEEDED', counter: 'max_decoded_payload_bytes',
+        path: '$.item2', rule: 1, observed: limit + bytesPerEvent, limit,
+      });
+      assert.equal(clone.mock.callCount(), 3);
+    } finally {
+      clone.mock.restore();
+    }
+  }
+});
+
+test('reports the physical Telex output line and cast rule when encoding fails', () => {
+  const records = [string('$.value', 'value')];
+  const datatype = 'label["abcdefghijklmnopqrstuvwx"]';
+  const policy = { rules: [{ selector: '$.value', fromKind: 'StringLiteral', toDatatype: datatype }] };
+  const limit = Buffer.byteLength('datatype=' + datatype);
+  assert.doesNotThrow(() => castTelex(encodeTelex(records), policy, { limits: { maxLineBytes: limit } }));
+  assert.throws(() => castTelex(encodeTelex(records), policy, { limits: { maxLineBytes: limit - 1 } }), {
+    code: 'CAST_INVALID_OUTPUT', detailCode: 'TELEX_LIMIT_EXCEEDED', line: 5,
+    counter: 'max_line_bytes', observed: limit, limit: limit - 1, rule: 1, path: '$.value',
+  });
+  const previous = string('$.previous', 'text', { ...decimal, identity: 'previous' });
+  const explicit = encodeTelex([previous, ...records], { profile: COMPLETE_AES_PROFILE });
+  assert.throws(() => castTelex(explicit, policy, { limits: { maxLineBytes: limit - 1 } }), {
+    code: 'CAST_INVALID_OUTPUT', line: 12, rule: 1, path: '$.value',
+  });
 });
 
 test('CLI reads Telex from stdin or a file and writes only complete successful output', async t => {

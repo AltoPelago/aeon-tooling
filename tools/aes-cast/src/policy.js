@@ -16,14 +16,14 @@ const conversions = new Map([
 ]);
 const decimalText = /^[+-]?[0-9]+(?:\.[0-9]+)?$/u;
 
-export function compilePolicy(policy) {
+export function compilePolicy(policy, limits) {
   if (!hasOnlyFields(policy, policyFields) || !Array.isArray(policy.rules)) {
     throw new AesCastError('CAST_INVALID_POLICY', 'Expected a JSON object with a rules array');
   }
-  return Array.from(policy.rules, (entry, index) => compileRule(entry, index + 1));
+  return Array.from(policy.rules, (entry, index) => compileRule(entry, index + 1, limits));
 }
 
-function compileRule(entry, rule) {
+function compileRule(entry, rule, limits) {
   if (!hasOnlyFields(entry, ruleFields)) {
     throw new AesCastError('CAST_INVALID_RULE', 'Expected a rule object with supported fields', { rule });
   }
@@ -41,8 +41,8 @@ function compileRule(entry, rule) {
   if (!conversion && !Object.hasOwn(entry, 'toDatatype')) {
     throw new AesCastError('CAST_INVALID_RULE', 'Specify a conversion or a datatype action', { rule });
   }
-  const fromDatatype = readDescriptor(entry, 'fromDatatype', rule);
-  const toDatatype = readDescriptor(entry, 'toDatatype', rule);
+  const fromDatatype = readDescriptor(entry, 'fromDatatype', rule, limits);
+  const toDatatype = readDescriptor(entry, 'toDatatype', rule, limits);
   if (conversion) {
     const decimalDescriptor = conversion.toKind === 'RadixLiteral' ? toDatatype : fromDatatype;
     if (decimalDescriptor !== undefined && !isBase10(decimalDescriptor)) {
@@ -57,27 +57,27 @@ function hasOnlyFields(value, fields) {
     Object.keys(value).every(field => fields.has(field));
 }
 
-function readDescriptor(entry, name, rule) {
+function readDescriptor(entry, name, rule, limits) {
   if (!Object.hasOwn(entry, name)) return undefined;
   const text = entry[name];
   if (text === null) return null;
   try {
     if (typeof text !== 'string') throw new TypeError('Expected a descriptor string or null');
-    return parseDatatypeDescriptor(text);
+    return parseDatatypeDescriptor(text, { limits });
   } catch (cause) {
     throw new AesCastError('CAST_INVALID_DATATYPE', `Invalid ${name}: ${cause.message}`, { rule, cause });
   }
 }
 
-export function castEvent(event, { rule, fromKind, fromDatatype, conversion, toDatatype }) {
+export function castEvent(event, { rule, fromKind, fromDatatype, conversion, toDatatype }, limits) {
   const context = { rule, path: event.path };
   if (event.kind !== fromKind) {
     throw new AesCastError('CAST_SOURCE_KIND', `Expected ${fromKind}, found ${event.kind}`, context);
   }
   const original = event.datatype === undefined ? null :
     { datatype: event.datatype, generics: event.generics, clarifiers: event.clarifiers };
-  const originalText = descriptorText(original);
-  if (fromDatatype !== undefined && descriptorText(fromDatatype) !== originalText) {
+  const originalText = descriptorText(original, limits);
+  if (fromDatatype !== undefined && descriptorText(fromDatatype, limits) !== originalText) {
     throw new AesCastError('CAST_SOURCE_DATATYPE', 'Binding does not satisfy the datatype guard', context);
   }
 
@@ -92,14 +92,14 @@ export function castEvent(event, { rule, fromKind, fromDatatype, conversion, toD
     }
   }
 
-  if (!conversion && descriptorText(target) === originalText) return event;
+  if (!conversion && descriptorText(target, limits) === originalText) return event;
   const { datatype, generics, clarifiers, origin, span, ...derived } = event;
   derived.kind = conversion?.toKind ?? event.kind;
   return target === null ? derived : { ...derived, ...structuredClone(target) };
 }
 
-function descriptorText(descriptor) {
-  return descriptor === null ? null : formatDatatypeDescriptor(descriptor);
+function descriptorText(descriptor, limits) {
+  return descriptor === null ? null : formatDatatypeDescriptor(descriptor, { limits });
 }
 
 function isBase10(descriptor) {
