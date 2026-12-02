@@ -66,7 +66,7 @@ export function castTelex(source, policy, options = {}) {
     throw new AesCastError('CAST_UNSUPPORTED_PROFILE', 'Casting requires complete, body-only AES');
   }
   const profile = parsed.profileExplicit ? COMPLETE_AES_PROFILE : undefined;
-  const { records, selected } = castRecords(parsed.records, policy, limits, telexPayloadBudget(limits, profile));
+  const { records, selected } = castRecords(parsed.records, policy, limits, telexOutputCheck(limits, profile));
   try {
     return encodeTelex(records, { limits, profile });
   } catch (cause) {
@@ -116,13 +116,21 @@ function invalidUnicode(path, record, field) {
   });
 }
 
-function telexPayloadBudget(limits, profile) {
+function telexOutputCheck(limits, profile) {
   const limit = limits.maxDecodedPayloadBytes;
   let observed = profile === undefined ? 0 : Buffer.byteLength(profile);
   return (event, rule) => {
     // Telex counts the compact datatype once in place of its three logical fields.
     const { datatype, generics, clarifiers, ...fields } = event;
-    for (const value of Object.values(fields)) observed += Buffer.byteLength(value);
+    const values = Object.values(fields);
+    const fieldCount = values.length + Number(datatype !== undefined);
+    if (fieldCount > limits.maxFieldsPerEvent) {
+      throw new AesCastError('CAST_INVALID_OUTPUT', 'Telex field count exceeds the configured limit', {
+        detailCode: 'TELEX_LIMIT_EXCEEDED', counter: 'max_fields_per_event', observed: fieldCount,
+        limit: limits.maxFieldsPerEvent, path: event.path, rule,
+      });
+    }
+    for (const value of values) observed += Buffer.byteLength(value);
     if (datatype !== undefined) {
       observed += Buffer.byteLength(formatDatatypeDescriptor({ datatype, generics, clarifiers }, limits));
     }

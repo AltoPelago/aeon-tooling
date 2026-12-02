@@ -240,7 +240,7 @@ test('counts the projected Telex payload before staging more records', t => {
   }
 });
 
-test('reports the physical Telex output line and cast rule when encoding fails', () => {
+test('reports the binding and cast rule on Telex output limits', () => {
   const records = [string('$.value', 'value')];
   const datatype = 'label["abcdefghijklmnopqrstuvwx"]';
   const policy = { rules: [{ selector: '$.value', fromKind: 'StringLiteral', toDatatype: datatype }] };
@@ -254,6 +254,11 @@ test('reports the physical Telex output line and cast rule when encoding fails',
   const explicit = encodeTelex([previous, ...records], { profile: COMPLETE_AES_PROFILE });
   assert.throws(() => castTelex(explicit, policy, { limits: { maxLineBytes: limit - 1 } }), {
     code: 'CAST_INVALID_OUTPUT', line: 12, rule: 1, path: '$.value',
+  });
+  assert.doesNotThrow(() => castTelex(encodeTelex(records), policy, { limits: { maxFieldsPerEvent: 4 } }));
+  assert.throws(() => castTelex(encodeTelex(records), policy, { limits: { maxFieldsPerEvent: 3 } }), {
+    code: 'CAST_INVALID_OUTPUT', detailCode: 'TELEX_LIMIT_EXCEEDED', counter: 'max_fields_per_event',
+    observed: 4, limit: 3, rule: 1, path: '$.value',
   });
 });
 
