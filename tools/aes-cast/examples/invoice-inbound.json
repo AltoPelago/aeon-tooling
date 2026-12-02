@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "selector": "$.[\"\"].invoice.lines.*.price",
+      "fromKind": "StringLiteral",
+      "fromDatatype": null,
+      "conversion": "text-to-decimal",
+      "toDatatype": "decimal"
+    }
+  ]
+}
