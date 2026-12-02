@@ -9,6 +9,7 @@ It groups tooling by product and integration surface:
 - `ide/`: editor and desktop integrations for VS Code, Neovim, Pulsar, Sublime Text, and macOS Quick Look.
 - `grammar/`: shared grammar/parser assets, including `tree-sitter-aeon`.
 - `converters/`: document and format translation tools.
+- `tools/aes-cast/`: policy-driven casting of portable AES values and datatypes.
 - `web/highlighter/`: browser/web syntax highlighting components.
 - `language-spec/`
 - `scripts/`
@@ -97,3 +98,9 @@ covering every adapter, schema validation failures and typed query results.
 
 The [format support matrix](docs/format-adapter-support.md) records language
 features, reverse-export restrictions and the XML CDATA preservation contract.
+
+## AES casting
+
+Use the [AES Casting Tool](tools/aes-cast/README.md) to apply explicit
+scalar conversions and datatype edits to complete AES. It provides a
+library and a Telex command-line interface for the same policies.
