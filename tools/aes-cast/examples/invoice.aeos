@@ -1,0 +1,13 @@
+//! format:aeos-v1
+aeos:schema = {
+  rules:list<object> = [
+    {
+      selector:sansa = $.[""].invoice.lines.*.price
+      constraints:object = {
+        type:string = "RadixLiteral"
+        datatype:string = "decimal"
+        sign:string = "unsigned"
+      }
+    }
+  ]
+}

@@ -16,28 +16,31 @@ npm test --prefix tools/aes-cast
 
 ## Cast invoice prices
 
-Save an inbound policy as `inbound.json`.
-
-```json
-{
-  "rules": [
-    {
-      "selector": "$.[\"\"].invoice.lines.*.price",
-      "fromKind": "StringLiteral",
-      "fromDatatype": null,
-      "conversion": "text-to-decimal",
-      "toDatatype": "decimal"
-    }
-  ]
-}
-```
-
-Pipe the default JSON adapter's Telex to the CLI.
+Run the JSON import, casting and AEOS validation example from the repository
+root.
 
 ```sh
-printf '%s\n' '{"invoice":{"lines":[{"price":"125.40"}]}}' |
-  node converters/format-adapters/json-core/bin/json-aes.js |
-  node tools/aes-cast/bin/aes-cast.js inbound.json > invoice.telex.aes
+npm run example:invoice --prefix tools/aes-cast
+```
+
+The [JSON adapter](../../converters/format-adapters/json-core/README.md) reads
+[invoice.json](examples/invoice.json) into portable AES. The
+[inbound policy](examples/invoice-inbound.json) casts each price from an
+untyped string to a base-10 radix value with the `decimal` datatype. AEOS
+validates the resulting events against [invoice.aeos](examples/invoice.aeos),
+which requires each matched price to be an unsigned decimal. The example
+prints the first price before and after casting, followed by the validation
+result. [Example source](examples/validate-invoice.mjs)
+
+The example passes the portable AES records directly to AEOS through
+`validateTelexRecords`. Change the second price to `"-25.10"` to see AEOS
+reject the value after a successful cast.
+
+The same policy also works with the CLI and Telex.
+
+```sh
+node converters/format-adapters/json-core/bin/json-aes.js tools/aes-cast/examples/invoice.json |
+  node tools/aes-cast/bin/aes-cast.js tools/aes-cast/examples/invoice-inbound.json > invoice.telex.aes
 ```
 
 The price event now carries `RadixLiteral`, value `"125.40"` and the `decimal`

@@ -1,0 +1,8 @@
+{
+  "invoice": {
+    "lines": [
+      { "item": "Consulting", "price": "125.40" },
+      { "item": "Hosting", "price": "25.10" }
+    ]
+  }
+}

@@ -13,10 +13,14 @@
     "node": ">=20"
   },
   "scripts": {
+    "example:invoice": "node examples/validate-invoice.mjs",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@altopelago/aeon-aes": "0.18.0",
     "@altopelago/sansa": "0.16.0"
+  },
+  "devDependencies": {
+    "@altopelago/aeos-core": "0.18.0"
   }
 }
