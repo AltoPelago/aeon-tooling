@@ -7,6 +7,8 @@ import { indexEvents, selectEvents } from './select.js';
 
 export { AesCastError } from './error.js';
 
+const quotedMember = /\["(?:[^"\\]|\\.)*"\]/gu;
+
 /**
  * Apply a policy to complete body-only portable AES records.
  * Returns a new array and treats the input records as read-only.
@@ -95,12 +97,23 @@ function checkUnicode(records) {
   for (const [record, event] of records.entries()) {
     for (const field of ['value', 'identity']) {
       if (event[field] !== undefined && !event[field].isWellFormed()) {
-        throw new AesCastError('CAST_INVALID_INPUT', 'AES text must contain only Unicode scalar values', {
-          detailCode: 'AES_INVALID_UNICODE_SCALAR', path: event.path, record, field,
-        });
+        throw invalidUnicode(event.path, record, field);
+      }
+    }
+    if (event.path.includes('\\u')) {
+      for (const [member] of event.path.matchAll(quotedMember)) {
+        if (!JSON.parse(member.slice(1, -1)).isWellFormed()) {
+          throw invalidUnicode(event.path, record, 'path');
+        }
       }
     }
   }
+}
+
+function invalidUnicode(path, record, field) {
+  return new AesCastError('CAST_INVALID_INPUT', 'AES text must contain only Unicode scalar values', {
+    detailCode: 'AES_INVALID_UNICODE_SCALAR', path, record, field,
+  });
 }
 
 function telexPayloadBudget(limits, profile) {
@@ -111,7 +124,7 @@ function telexPayloadBudget(limits, profile) {
     const { datatype, generics, clarifiers, ...fields } = event;
     for (const value of Object.values(fields)) observed += Buffer.byteLength(value);
     if (datatype !== undefined) {
-      observed += Buffer.byteLength(formatDatatypeDescriptor({ datatype, generics, clarifiers }, { limits }));
+      observed += Buffer.byteLength(formatDatatypeDescriptor({ datatype, generics, clarifiers }, limits));
     }
     if (observed > limit) {
       throw new AesCastError('CAST_INVALID_OUTPUT', 'Telex decoded payload exceeds the configured limit', {

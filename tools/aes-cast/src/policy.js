@@ -63,7 +63,7 @@ function readDescriptor(entry, name, rule, limits) {
   if (text === null) return null;
   try {
     if (typeof text !== 'string') throw new TypeError('Expected a descriptor string or null');
-    return parseDatatypeDescriptor(text, { limits });
+    return parseDatatypeDescriptor(text, limits);
   } catch (cause) {
     throw new AesCastError('CAST_INVALID_DATATYPE', `Invalid ${name}: ${cause.message}`, { rule, cause });
   }
@@ -99,7 +99,7 @@ export function castEvent(event, { rule, fromKind, fromDatatype, conversion, toD
 }
 
 function descriptorText(descriptor, limits) {
-  return descriptor === null ? null : formatDatatypeDescriptor(descriptor, { limits });
+  return descriptor === null ? null : formatDatatypeDescriptor(descriptor, limits);
 }
 
 function isBase10(descriptor) {

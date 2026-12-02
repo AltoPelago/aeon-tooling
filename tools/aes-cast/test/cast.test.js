@@ -162,6 +162,32 @@ test('accepts supplementary Unicode and rejects malformed native text', () => {
   }
 });
 
+test('validates decoded Unicode in canonical member paths', () => {
+  const pathOf = key => '$.[' + JSON.stringify(key) + ']';
+  const policy = { rules: [{ selector: '$.*', fromKind: 'StringLiteral', toDatatype: 'tag' }] };
+  const valid = [string(pathOf('a🙂'), 'value'), string(pathOf('literal \\ud800'), 'value')];
+  assert.deepEqual(parseTelex(castTelex(encodeTelex(valid), policy)).records, castAes(valid, policy));
+  const path = pathOf('member\ud800');
+  const invalid = [string(path, 'value')];
+  const expected = { code: 'CAST_INVALID_INPUT', detailCode: 'AES_INVALID_UNICODE_SCALAR', field: 'path', path };
+  assert.throws(() => castAes(invalid, policy), expected);
+  assert.throws(() => castTelex(encodeTelex(invalid), policy), expected);
+});
+
+test('uses raised datatype limits for policy descriptors, guards and Telex output', () => {
+  const event = string('$.value', 'value');
+  const datatype = 'tag["x", "y"]';
+  const options = { limits: { maxClarifierValues: 2 } };
+  const tag = { selector: event.path, fromKind: 'StringLiteral', toDatatype: datatype };
+  const clear = { ...tag, fromDatatype: datatype, toDatatype: null };
+  const [typed] = castAes([event], { rules: [tag] }, options);
+  assert.deepEqual(typed.clarifiers.map(clarifier => clarifier.value), ['x', 'y']);
+  assert.deepEqual(castAes([typed], { rules: [clear] }, options), [event]);
+  const telex = castTelex(encodeTelex([event]), { rules: [tag] }, options);
+  assert.deepEqual(parseTelex(telex, options).records, [typed]);
+  assert.equal(castTelex(telex, { rules: [clear] }, options), encodeTelex([event]));
+});
+
 test('rejects qualifier syntax before parsing while allowing colons in quoted members', () => {
   const path = '$.[' + JSON.stringify('a\\":é') + ']';
   const record = string(path, 'value');
