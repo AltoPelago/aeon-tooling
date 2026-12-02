@@ -1,0 +1,22 @@
+{
+  "name": "@altopelago/aes-cast",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone policy-driven casting for portable AES",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "aes-cast": "./bin/aes-cast.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@altopelago/aeon-aes": "0.18.0",
+    "@altopelago/sansa": "0.16.0"
+  }
+}
