@@ -36,8 +36,8 @@ row accepted until the required evidence for its exact combination is retained.
 ## Published stable registry inputs
 
 The browser highlighter and lexer and the ALOG compiler graph pin public AEON
-npm `0.18.0` from the [signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/46425359079).
-The ALOG compiler graph resolves SANSA `0.16.0`. The root and ALOG lockfiles
+npm `0.18.1` from the [signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/47342639302).
+The ALOG compiler graph resolves SANSA `0.16.1`. The root and ALOG lockfiles
 record the public tarballs and their integrity values. The web component pins
 the same highlighter for standalone installation.
 
