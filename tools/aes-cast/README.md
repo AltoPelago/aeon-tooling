@@ -2,7 +2,7 @@
 
 Apply a policy to complete, body-only portable AES (`aes.complete.v1`). The
 standalone CLI reads and emits Telex using the published AEON AES codec
-(0.18.0). This codec requires nonempty tags on node records. The library
+(0.18.1). The library
 also works directly with portable AES event records admitted by that
 codec. An adapter, AEOS validator, or serializer can run before or after
 casting as needed.

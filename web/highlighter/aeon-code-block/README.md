@@ -50,8 +50,9 @@ prefer the package renderer or optional element entry directly; the existing
 frame, title/copy API and palette remain here for existing clients.
 
 Run `npm ci --ignore-scripts` at the tooling repository root before tests. The
-root lockfile selects the reviewed local candidate archives while publication is
-held. Serve the repository root over loopback and open this directory's demo;
-its import map loads the installed package and matching lexer. Lexer token
+root lockfile selects the published AEON highlighter and lexer at the versions
+recorded in [release integration](../../../RELEASING.md#published-stable-registry-inputs).
+Serve the repository root over loopback and open this directory's demo.
+Its import map loads the installed package and matching lexer. Lexer token
 boundaries replace regex guesses, including the separate trim marker and string.
 Editor grammars remain separate host integrations.
