@@ -32,14 +32,19 @@ export const exampleCatalog = {
 `, 'Exact numeric text, empty keys and quoted paths. Materializer-reserved keys produce warnings, not parse errors.'),
     example('json-array-root', 'An array as the document root', 'json', 'aeon', '[1, {"name": "Bob"}, true, null, []]\n', 'The source root is wrapped once under the AEON empty key; nested values retain their kinds.'),
     example('json-scalar-root', 'A scalar as the document root', 'json', 'aeon', '"A document can be a string"\n', 'A string root becomes one ordinary empty-key binding.'),
-    example('aeon-json-native', 'AEON values JSON can preserve', 'aeon', 'json', `""@{source = |JSON|} = {
-  name = "Alice"
-  active = true
-  visits = 42
-  tags = ["research", "design"]
-  missing = !none
+    example('aeon-json-native', 'AEON values JSON can preserve', 'aeon', 'json', `aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |JSON|
+    mapping = |native|
+  }
 }
-`, 'Both modes retain the JSON-compatible scalar kinds and unwrap the imported root.'),
+name = "Alice"
+active = true
+visits = 42
+tags = ["research", "design"]
+missing = !none
+`, 'Both modes preserve the JSON-compatible scalar kinds and object keys.'),
     example('aeon-json-loss', 'Symbols, dates, toggles and special values', 'aeon', 'json', `status = |active|
 day = 2002-01-01
 enabled = on
@@ -64,8 +69,16 @@ count = 42
     }
 ]]><![CDATA[]]>after</code>
 `, 'CDATA becomes separate :cdata string children, including the empty section. Swap after conversion to restore the sections.'),
-    example('aeon-xml-native', 'AEON nodes with preserved CDATA', 'aeon', 'xml', `<"?xml"@{version = "1.0"}>
-<xml@{source = |XML|}(
+    example('aeon-xml-native', 'AEON nodes with preserved CDATA', 'aeon', 'xml', `aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |XML|
+    version = "1.0"
+    mapping = |native|
+  }
+}
+<"?xml"@{version = "1.0"}>
+<xml(
   <person@{id = "42"}(
     <name("Alice")>,
     <active("true")>,
@@ -107,17 +120,23 @@ This is a multiline basic string.
 path = 'C:\\Data\\Alice'
 point = { x = 1, y = 2 }
 `, 'Source strings remain strings; inline tables become objects and empty keys remain ordinary members.'),
-    example('aeon-toml-native', 'AEON temporal and radix values', 'aeon', 'toml', `""@{source = |TOML|, version = "1.0"} = {
-  name = "Alice"
-  active = true
-  joined = 2002-01-01
-  visits = 42
-  binary:radix[2] = %001010
-  octal:radix[8] = %0755
-  hex:radix[16] = %DEADBEEF
-  minimum = -9223372036854775808
-  maximum = 9223372036854775807
+    example('aeon-toml-native', 'AEON temporal and radix values', 'aeon', 'toml', `aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |TOML|
+    version = "1.0"
+    mapping = |native|
+  }
 }
+name = "Alice"
+active = true
+joined = 2002-01-01
+visits = 42
+binary:radix[2] = %001010
+octal:radix[8] = %0755
+hex:radix[16] = %DEADBEEF
+minimum = -9223372036854775808
+maximum = 9223372036854775807
 `, 'TOML preserves temporal values, all three integer radix bases, leading zeros and both signed 64-bit endpoints.'),
     example('aeon-toml-loss', 'Unsupported scalars and oversized integers', 'aeon', 'toml', `missing = !none
 state = |active|
@@ -133,7 +152,7 @@ count = 42
   tags: [research, design]
   preferences: {theme: light, missing: null}
 "": []
-`, 'Mappings with string keys, sequences, null and empty collections share the ordinary empty-key root convention.'),
+`, 'Top-level mapping entries become AEON bindings. The empty key here belongs to the source mapping.'),
     example('yaml-text', 'Literal and folded block text', 'yaml', 'aeon', `# Comments are accepted but not preserved.
 literal: |-
   First line.
@@ -152,12 +171,18 @@ large: 9007199254740993
 decimal: 1.234567890123456789
 hex: 0xFF
 `, 'yes, on and date-shaped values are strings under YAML 1.2 Core resolution; declared numeric and boolean values remain distinct.'),
-    example('aeon-yaml-native', 'AEON values the YAML profile preserves', 'aeon', 'yaml', `""@{source = |YAML|, support = "limited", version = "1.2"} = {
-  name = "Alice"
-  active = true
-  visits = 42
-  missing = !none
+    example('aeon-yaml-native', 'AEON values the YAML profile preserves', 'aeon', 'yaml', `aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |YAML|
+    version = "1.2"
+    mapping = |native|
+  }
 }
+name = "Alice"
+active = true
+visits = 42
+missing = !none
 `, 'Both modes preserve these supported scalar kinds and remove recognized adapter provenance on export.'),
     example('aeon-yaml-loss', 'A date, a symbol and a toggle', 'aeon', 'yaml', `day = 2002-01-01
 status = |active|
@@ -175,7 +200,15 @@ count = 42
 2, /* field comment */ "Bob", false
 `, 'Quoted commas belong to strings. Comments are whitespace; missing values must be explicit nulls.'),
     example('alog-scalars', 'Temporal, symbolic and other scalar families', 'alog', 'aeon', '&LOG v1\n42, 1.25, true, !none, |active|, on, 2002-01-01, #ff, Infinity\n', 'ALOG uses AEON scalar syntax while representing each physical record as a list.'),
-    example('aeon-alog-native', 'AEON scalar record lists', 'aeon', 'alog', `""@{source = |ALOG|} = [
+    example('aeon-alog-native', 'AEON scalar record lists', 'aeon', 'alog', `aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |ALOG|
+    version = "1"
+    mapping = |root|
+  }
+}
+"" = [
   [1, "Alice", true],
   [2, "Bob", false, 2002-01-01]
 ]

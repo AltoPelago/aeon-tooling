@@ -16,6 +16,7 @@
  */
 
 import { Buffer } from 'node:buffer';
+import { adapterProvenance } from '../../adapter-provenance.js';
 import {
   formatAttributePath,
   formatRootMemberPath,
@@ -1125,14 +1126,17 @@ export function xmlToAes(input, options = {}) {
     }
   }
   emitNode(rootName, rootPath, 1, documentLoc);
-  if (options.mapping !== 'native' && options.sourceMetadata !== false) {
-    emitAttribute('source', 'XML', rootPath, 2, documentLoc, 'SymbolicLiteral');
-  }
   for (const [index, child] of documentChildren.entries()) {
     emitElement(child, `${rootPath}[${index}]`, 2, preserveWhitespaceOption);
   }
 
   return records;
+}
+
+/** Convert XML into ordered body records and separate header provenance. */
+export function xmlToDocument(input, options = {}) {
+  const mapping = 'native';
+  return { records: xmlToAes(input, options), mapping, provenance: adapterProvenance('XML', mapping, options, '1.0') };
 }
 
 /**

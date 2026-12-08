@@ -1,4 +1,5 @@
 import { normalizeJsonNumber } from './number.js';
+import { adapterProvenance } from '../../adapter-provenance.js';
 
 /**
  * Default limits, aligned with `altopelago.aeonic-limits.v1` (structure and
@@ -71,9 +72,17 @@ export class JsonAesError extends Error {
  * @returns {import('./index.js').JsonAesRecord[]}
  */
 export function jsonToAes(input, options = {}) {
+  return jsonToDocument(input, options).records;
+}
+
+/** Convert JSON into body records and the header provenance for this mapping. */
+export function jsonToDocument(input, options = {}) {
   const limits = normalizeLimits(options.limits);
   const text = decodeInput(input, limits);
-  return new Parser(text, limits, options).parseDocument();
+  const parser = new Parser(text, limits, options);
+  const records = parser.parseDocument();
+  const { mapping } = parser;
+  return { records, mapping, provenance: adapterProvenance('JSON', mapping, options) };
 }
 
 function normalizeLimits(source = {}) {
@@ -115,9 +124,8 @@ function decodeInput(input, limits) {
 
 class Parser {
   constructor(text, limits, options) {
-    this.native = options.mapping === 'native';
     if (options.mapping !== undefined && !['native', 'root'].includes(options.mapping)) throw new TypeError('Unknown mapping mode');
-    this.sourceMetadata = options.sourceMetadata !== false;
+    this.mapping = options.mapping ?? 'native';
     this.text = text;
     this.limits = limits;
     this.pos = text.charCodeAt(0) === 0xfeff ? 1 : 0; // RFC 8259 §8.1: may ignore a BOM
@@ -126,28 +134,13 @@ class Parser {
 
   parseDocument() {
     this.skipWhitespace();
-    if (!this.native) {
+    if (this.mapping === 'native' && this.text[this.pos] === '{') {
+      this.parseObject({ path: '$', segments: 0, chars: 1 }, 0);
+    } else {
+      this.mapping = 'root';
       const loc = this.child({ path: '$', segments: 0, chars: 1 }, '.[""]', this.pos);
       this.parseValue(loc, 0);
-      if (this.sourceMetadata) this.checkCodepoints('maxKeySegmentCodepoints', 'source', this.pos, loc.path);
-      if (this.sourceMetadata) this.emit(this.child(loc, '.@.source', this.pos), { path: loc.path + '.@.source', kind: 'SymbolicLiteral', value: 'JSON' });
-      if (this.sourceMetadata) this.records.splice(1, 0, this.records.pop());
-      this.skipWhitespace();
-      if (this.pos < this.text.length) this.fail('JSON_TRAILING_CONTENT', 'Unexpected content after the JSON root value');
-      return this.records;
     }
-    const ch = this.text[this.pos];
-    if (ch === undefined) this.fail('JSON_UNEXPECTED_END', 'Expected a JSON object');
-    if (ch !== '{') {
-      if ('["-0123456789tfn'.includes(ch)) {
-        this.fail(
-          'JSON_ROOT_NOT_OBJECT',
-          'The JSON root must be an object: AES has no event for the document root `$`',
-        );
-      }
-      this.failUnexpected('a JSON object');
-    }
-    this.parseObject({ path: '$', segments: 0, chars: 1 }, 0);
     this.skipWhitespace();
     if (this.pos < this.text.length) {
       this.fail('JSON_TRAILING_CONTENT', 'Unexpected content after the JSON root value');
@@ -219,14 +212,6 @@ class Parser {
       if (this.text[this.pos] !== '"') this.failUnexpected('an object key string');
       const keyStart = this.pos;
       const key = this.parseString();
-      if (this.native && key.length === 0) {
-        this.fail(
-          'JSON_EMPTY_KEY',
-          'Empty object keys are not representable in AEON or as an AES path member',
-          keyStart,
-          loc.path,
-        );
-      }
       if (seen.has(key)) {
         this.fail(
           'JSON_DUPLICATE_KEY',

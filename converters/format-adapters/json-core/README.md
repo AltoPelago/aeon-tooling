@@ -1,18 +1,5 @@
 See the [current language feature support matrix](../../../docs/format-adapter-support.md) for import/export coverage and limitations.
 
-# Current JSON adapter mapping
-
-The default mapping now places the source root under `""` with
-`source = |JSON|` as a binding attribute. Pass `{ mapping: 'native' }`
-(or CLI `--native`) for the previous mapping. Root mode accepts empty source keys;
-JSON also accepts arrays and scalar roots. Set `sourceMetadata: false` to omit
-provenance. See the [migration proposal](../../../docs/format-adapters.md).
-
-The reference below describes the **legacy native profile** and its original
-pipeline evidence. Unqualified API calls now use the root mapping above.
-
----
-
 # json-core
 
 Converts JSON into portable AES (`aes.events.v1`) records and canonical
@@ -23,6 +10,16 @@ This package has no runtime dependencies. It works because almost all of JSON
 fits inside the AEON value model. Where JSON allows something that AEON or AES
 does not, the converter rejects the input with a diagnostic. It never drops,
 renames, or coerces data to make the input fit.
+
+## Root mapping
+
+JSON object members become top-level AEON bindings. Arrays and scalars use
+`$.[""]`, including with `mapping: 'native'`. Pass `{ mapping: 'root' }` or
+`--root` to wrap an entire object. Empty source keys remain ordinary members.
+
+`jsonToAeon` writes the source and effective mapping in `aeon:header.provenance`.
+Set `sourceMetadata: false` to omit it. `jsonToDocument` returns body records,
+mapping and provenance together.
 
 ## Value mapping
 
@@ -56,14 +53,12 @@ renames, or coerces data to make the input fit.
 - **No repair:** Empty or duplicate keys (including keys that collide after escape decoding, such as `"name"` and `"\u006eame"`) are rejected, not renamed or discarded.
 - **No silent data loss:** Numeric precision must not be silently reduced.
 - **No invented semantics:** JSON properties do not acquire special meaning because of their names (`"@"` does not create an attribute plane, `"aeon:mode"` does not emit a header record).
-- **No structural reinterpretation:** An array or scalar root is not automatically wrapped in an object.
+- **Exact root value:** An array or scalar keeps its kind at the empty-key binding.
 
 ## Where JSON is not a subset
 
 | JSON input                           | Code                   | Why                                                    |
 | ------------------------------------ | ---------------------- | ------------------------------------------------------ |
-| Top-level array or scalar            | `JSON_ROOT_NOT_OBJECT` | The AES root `$` has no event of its own. Only members can sit under it. |
-| Empty key `""`                       | `JSON_EMPTY_KEY`       | AEON keys and SANSA path members must be non-empty.   |
 | Duplicate key in one object (after escape decoding) | `JSON_DUPLICATE_KEY`   | `aes.complete.v1` requires unique paths.              |
 | Lone surrogate (`"\ud800"`)          | `JSON_LONE_SURROGATE`  | AES carries Unicode scalar values only.               |
 

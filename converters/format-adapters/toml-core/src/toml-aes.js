@@ -1,4 +1,5 @@
 import { normalizeTomlNumber, isTomlIntegerInRange } from './number.js';
+import { adapterProvenance } from '../../adapter-provenance.js';
 
 /**
  * Default limits aligned with `altopelago.aeonic-limits.v1`.
@@ -71,14 +72,19 @@ export class TomlAesError extends Error {
  * @returns {import('./index.js').TomlAesRecord[]}
  */
 export function tomlToAes(input, options = {}) {
+  return tomlToDocument(input, options).records;
+}
+
+/** Convert TOML into body records and the header provenance for this mapping. */
+export function tomlToDocument(input, options = {}) {
   const limits = normalizeLimits(options.limits);
   const text = decodeInput(input, limits);
   const parser = new TomlParser(text, limits);
   if (options.mapping !== undefined && !['native', 'root'].includes(options.mapping)) throw new TypeError('Unknown mapping mode');
-  parser.native = options.mapping === 'native';
-  parser.sourceMetadata = options.sourceMetadata !== false;
+  const mapping = options.mapping ?? 'native';
+  parser.native = mapping === 'native';
   const rootTable = parser.parseDocument();
-  return parser.emitTree(rootTable);
+  return { records: parser.emitTree(rootTable), mapping, provenance: adapterProvenance('TOML', mapping, options, '1.0') };
 }
 
 function normalizeLimits(source = {}) {
@@ -369,14 +375,6 @@ class TomlParser {
       this.skipSpaces();
       const keyPos = this.pos;
       const key = this.parseSingleKey();
-      if (this.native && key.length === 0) {
-        this.fail(
-          'TOML_EMPTY_KEY',
-          'Empty keys are not representable in AEON or as an AES path member',
-          keyPos,
-          this.currentPath.path,
-        );
-      }
       this.checkCodepoints('maxKeySegmentCodepoints', key, keyPos, this.currentPath.path);
       keys.push({ key, pos: keyPos });
       this.skipSpaces();
@@ -871,19 +869,6 @@ class TomlParser {
     if (!this.native) {
       const loc = this.childPath({ path: '$', segments: 0, chars: 1 }, '.[""]', 0);
       this.emitNode(loc, rootTable, 0);
-      if (this.sourceMetadata) {
-        const metadata = [
-          {key: 'source', kind: 'SymbolicLiteral', value: 'TOML'},
-          {key: 'version', kind: 'StringLiteral', value: '1.0'},
-        ];
-        for (const {key, kind, value} of metadata) {
-          this.checkCodepoints('maxKeySegmentCodepoints', key, 0, loc.path);
-          if (kind === 'StringLiteral') this.checkCodepoints('maxStringCodepoints', value, 0, loc.path);
-          const attr = this.childPath(loc, `.@.${key}`, 0);
-          this.pushRecord(attr, {path: attr.path, kind, value});
-        }
-        this.records.splice(1, 0, ...this.records.splice(-metadata.length));
-      }
       return this.records;
     }
     for (const [key, child] of rootTable.entries) {

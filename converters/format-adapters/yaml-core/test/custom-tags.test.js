@@ -9,11 +9,11 @@ const tag = annotation => JSON.parse(annotation.raw.match(/^\/@ yaml\.tag\((.*)\
 
 test('custom tags become string values plus path-targeted semantic comments, never datatypes', () => {
   const {records, annotations} = read('created: !CustomDate 2026-11-16\ncount: 12\nactive: true');
-  assert.deepEqual(records.find(r=>r.path.endsWith('.created')), {path:'$.[""].created',kind:'StringLiteral',value:'2026-11-16'});
+  assert.deepEqual(records.find(r=>r.path.endsWith('.created')), {path:'$.created',kind:'StringLiteral',value:'2026-11-16'});
   assert.ok(records.every(r=>r.datatype===undefined));
   assert.equal(records.find(r=>r.path.endsWith('.count')).kind,'NumberLiteral');
   assert.equal(records.find(r=>r.path.endsWith('.active')).kind,'BooleanLiteral');
-  assert.deepEqual(annotations,[{kind:'annotation',form:'block',raw:'/@ yaml.tag("!CustomDate") @/',target:{kind:'path',path:'$.[""].created'}}]);
+  assert.deepEqual(annotations,[{kind:'annotation',form:'block',raw:'/@ yaml.tag("!CustomDate") @/',target:{kind:'path',path:'$.created'}}]);
   assert.match(yamlToAeon('created: !CustomDate 2026-11-16',options),/created = \/@ yaml\.tag\("!CustomDate"\) @\/ "2026-11-16"/);
 });
 
@@ -46,7 +46,7 @@ test('retains resolved namespaces and names outside AEON type syntax without con
 test('targets nested, empty, escaped, prototype-like and anonymous paths exactly', () => {
   const result=read('"": !Text empty\n"a.b": [!Text one, {"__proto__": !Text two}]\n"q\\\"x": !Text three');
   assert.deepEqual(result.annotations.map(a=>a.target.path),[
-    '$.[""].[""]','$.[""].["a.b"][0]','$.[""].["a.b"][1].__proto__','$.[""].["q\\\"x"]',
+    '$.[""]','$.["a.b"][0]','$.["a.b"][1].__proto__','$.["q\\\"x"]',
   ]);
 });
 

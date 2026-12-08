@@ -60,18 +60,19 @@ const aeon = xmlToAeon(source, { includeHeader: false });
 const telex = xmlToTelex(source);
 ```
 
-Default provenance is a symbolic `|XML|` attribute at `$.xml.@.source`.
-`sourceMetadata: false` and `mapping: 'native'` omit it while keeping the
-same node layout. `rootName` changes the import wrapper tag. The standard
-playground XML export uses `xml`, removes wrapper provenance, and retains any
-`source` attribute on an actual document element. Set `includeDeclarationMetadata` to
-`false` to omit the declaration node during import. XML export writes UTF-8 text.
+`xmlToAeon` writes `source = |XML|`, `version = "1.0"` and
+`mapping = |native|` in `aeon:header.provenance`. Set `sourceMetadata: false`
+to omit it. `xmlToDocument` returns the body records and provenance together.
+`rootName` changes the import wrapper tag. The playground XML export uses
+`xml` and retains authored attributes on the document element, including
+`source`. Set `includeDeclarationMetadata: false` to omit the declaration node.
+XML export writes UTF-8 text.
 
 ```sh
 node bin/xml-aes.js --records examples/person.xml
 node bin/xml-aes.js --aeon examples/person.xml
 node bin/xml-aes.js examples/person.xml
-node bin/xml-aes.js --native --semantic-cdata examples/person.xml
+node bin/xml-aes.js --semantic-cdata examples/person.xml
 ```
 
 Use the [adapter playground](../playground/README.md) for AEON-to-XML export

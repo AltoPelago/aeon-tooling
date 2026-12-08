@@ -9,11 +9,11 @@
  * @property {string} [value] Present for every kind except `ObjectNode` and `ListNode`.
  */
 
-import { tomlToAes } from './toml-aes.js';
+import { tomlToAes, tomlToDocument } from './toml-aes.js';
 import { encodeTelex } from './telex.js';
 import { aesToAeon } from './aeon.js';
 
-export { tomlToAes, TomlAesError, DEFAULT_TOML_AES_LIMITS } from './toml-aes.js';
+export { tomlToAes, tomlToDocument, TomlAesError, DEFAULT_TOML_AES_LIMITS } from './toml-aes.js';
 export { normalizeTomlNumber } from './number.js';
 export { encodeTelex } from './telex.js';
 export { aesToAeon, compareScalarKeys, parseAesPath } from './aeon.js';
@@ -39,5 +39,6 @@ export function tomlToTelex(input, options) {
  * @returns {string}
  */
 export function tomlToAeon(input, options) {
-  return aesToAeon(tomlToAes(input, options), options);
+  const { records, provenance } = tomlToDocument(input, options);
+  return aesToAeon(records, { ...options, provenance });
 }

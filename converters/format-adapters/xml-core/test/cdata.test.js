@@ -10,7 +10,7 @@ test('XML-to-AEON renders a wide shallow document within default limits', () => 
   const source = '<doc>' + '<group><item/></group>'.repeat(groups) + '</doc>';
   const aeon = xmlToAeon(source, {includeHeader: false});
   assert.equal(aeon.split('<item>').length - 1, groups);
-  assert.match(aeon, /^<xml@\{source = \|XML\|\}\(/);
+  assert.match(aeon, /^<xml\(/);
 });
 
 test('CDATA sections remain separate typed strings among ordinary text and nodes', () => {
@@ -31,7 +31,7 @@ test('CDATA content obeys XML newline normalization and existing limits', () => 
   assert.equal(xmlToAes(source).at(-1).value, '\n  x\n\n');
   assert.throws(() => xmlToAes('<p><![CDATA[a]]><![CDATA[b]]></p>', {limits:{maxNodeChildren:1}}), /child count/);
   assert.throws(() => xmlToAes('<p><![CDATA[abc]]></p>', {sourceMetadata:false, limits:{maxStringCodepoints:2}}), /string/i);
-  assert.throws(() => xmlToAes('<p><![CDATA[abc]]></p>', {limits:{maxEvents:3}}), /event count/);
+  assert.throws(() => xmlToAes('<p><![CDATA[abc]]></p>', {limits:{maxEvents:2}}), /event count/);
 });
 test('explicit semantic mode retains the previous coalesced text mapping', () => {
   assert.deepEqual(xmlToAes('<p>A<![CDATA[B]]>C</p>', {preserveCdata:false}).at(-1),

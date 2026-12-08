@@ -11,7 +11,7 @@ const imported = jsonToAes(source);
 const cast = castAes(imported, policy);
 const validation = validateTelexRecords(cast, schema);
 
-const pricePath = '$.[""].invoice.lines[0].price';
+const pricePath = '$.invoice.lines[0].price';
 console.log('Imported price', imported.find(event => event.path === pricePath));
 console.log('Cast price', cast.find(event => event.path === pricePath));
 if (validation.ok) {

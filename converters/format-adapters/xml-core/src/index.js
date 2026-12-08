@@ -1,4 +1,4 @@
-import { xmlToAes } from './xml-aes.js';
+import { xmlToDocument } from './xml-aes.js';
 import { aesToAeon } from './aeon.js';
 
 export {
@@ -7,6 +7,7 @@ export {
   XmlAesError,
   normalizeXmlAesLimits,
   xmlToAes,
+  xmlToDocument,
   xmlToTelex,
 } from './xml-aes.js';
 
@@ -30,5 +31,6 @@ export { aesToAeon, compareScalarKeys, parseAesPath } from './aeon.js';
  * @returns {string}
  */
 export function xmlToAeon(input, options = {}) {
-  return aesToAeon(xmlToAes(input, options), options);
+  const { records, provenance } = xmlToDocument(input, options);
+  return aesToAeon(records, { ...options, provenance });
 }
