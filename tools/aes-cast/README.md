@@ -51,7 +51,7 @@ this outbound policy as `outbound.json`.
 {
   "rules": [
     {
-      "selector": "$.[\"\"].invoice.lines.*.price",
+      "selector": "$.invoice.lines.*.price",
       "fromKind": "RadixLiteral",
       "fromDatatype": "decimal",
       "conversion": "decimal-to-text",
@@ -64,9 +64,6 @@ this outbound policy as `outbound.json`.
 ```sh
 node tools/aes-cast/bin/aes-cast.js outbound.json invoice.telex.aes > export.telex.aes
 ```
-
-For the JSON adapter's explicit native mapping, use `$.invoice.lines.*.price`
-in both policies.
 
 ## Policy behaviour
 

@@ -5,14 +5,7 @@
 
 const BARE_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-const CANONICAL_HEADER_LINES = [
-  'aeon:header = {',
-  '  encoding = "utf-8"',
-  '  mode = "transport"',
-  '  profile = "core"',
-  '  version = "1.0"',
-  '}',
-];
+import { adapterHeaderLines } from '../../adapter-provenance.js';
 
 /**
  * Compares two strings by Unicode scalar (code point) order, matching
@@ -445,7 +438,7 @@ export function aesToAeon(records, options = {}) {
 
   const lines = [];
   if (includeHeader) {
-    lines.push(...CANONICAL_HEADER_LINES);
+    lines.push(...adapterHeaderLines(options.provenance));
   }
 
   const entries = Array.from(rootBindings.entries());

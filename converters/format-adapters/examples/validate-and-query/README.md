@@ -71,7 +71,7 @@ if (!validation.ok) return; // Application policy: reject before querying.
 const mounted = await namespaceFromTelexSource(encodeTelex(records));
 if (!mounted.ok) throw new Error(JSON.stringify(mounted.errors));
 const result = evaluateQuery(
-  'from $.[""].items.* where .active == true and .price < 10 select .sku',
+  'from $.items.* where .active == true and .price < 10 select .sku',
   mounted.namespace,
 );
 if (!result.ok) throw new Error(JSON.stringify(result.errors));
@@ -89,7 +89,7 @@ AEON. Exact numeric lexemes and distinct scalar kinds survive. Query results
 retain binding addresses and representation kinds; the display keeps number
 lexemes as strings instead of converting them to JavaScript numbers.
 
-JSON, TOML and YAML item bindings are at `$.[""].items[0]`, and `.*` expands
+JSON, TOML and YAML item bindings are at `$.items[0]`, and `.*` expands
 that list. ALOG uses `$.[""][0][1]` for the first record's price field. The XML
 inventory element is at `$.xml[0]`. Its first item's attributes are at
 `$.xml[0][0].@`, and `$.xml.**#cdata` selects CDATA. In a namespace that

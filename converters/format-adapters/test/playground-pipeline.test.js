@@ -64,12 +64,12 @@ test('pipeline: every UI example returns AES, validation and JSON-safe typed SAN
 
 test('pipeline: edited queries support binding, scalar and object projections and report syntax errors separately', options, async () => {
   const input = inputFor(cases[0]);
-  const changed = await run({ ...input, query: 'from $.[""].items.* where .price >= 10 select .sku' });
+  const changed = await run({ ...input, query: 'from $.items.* where .price >= 10 select .sku' });
   assert.equal(changed.query.results[0].value.bindings[0].value, 'B2');
-  const empty = await run({ ...input, query: 'from $.[""].items.* where .price > 100 select .sku' });
+  const empty = await run({ ...input, query: 'from $.items.* where .price > 100 select .sku' });
   assert.equal(empty.query.ok, true);
   assert.equal(empty.query.count, 0);
-  for (const query of ['from $.[""].items.* select "literal"', 'from $.[""].items.* select { sku = .sku }']) {
+  for (const query of ['from $.items.* select "literal"', 'from $.items.* select { sku = .sku }']) {
     const result = await run({ ...input, query });
     assert.equal(result.query.ok, true, JSON.stringify(result.query.errors));
     assert.doesNotThrow(() => JSON.stringify(result));
@@ -113,7 +113,7 @@ test('pipeline: native AEOS comments, SANSA literals and exact numeric constrain
 // Check an exact number outside the JavaScript safe integer range.
 aeos:schema = {
   rules:list<object> = [{
-    path:sansa = $.[""].large
+    path:sansa = $.large
     constraints:object = {
       required:boolean = true
       type:string = "NumberLiteral"
@@ -127,7 +127,7 @@ aeos:schema = {
   assert.equal(passed.query.ok, true);
   const failed = await run({ ...input, schema: schema.replace('9007199254740993', '9007199254740994') });
   assert.equal(failed.validation.ok, false);
-  assert.equal(failed.validation.errors[0].path, '$.[""].large');
+  assert.equal(failed.validation.errors[0].path, '$.large');
   assert.equal(failed.query, null);
 });
 

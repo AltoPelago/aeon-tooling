@@ -224,7 +224,7 @@ test(
   )>
 )>`;
 
-    const fromXml61 = xmlToAeon(xml61);
+    const fromXml61 = xmlToAeon(xml61, { sourceMetadata: false });
     const expectedCanonical61 = canonical.canonicalize(aeon61);
     assert.deepEqual(expectedCanonical61.errors, []);
     assert.equal(fromXml61, expectedCanonical61.text);
@@ -245,7 +245,7 @@ test(
   )>
 )>)>`;
 
-    const fromXmlInv = xmlToAeon(xmlInv);
+    const fromXmlInv = xmlToAeon(xmlInv, { sourceMetadata: false });
     const expectedCanonicalInv = canonical.canonicalize(aeonInv);
     assert.deepEqual(expectedCanonicalInv.errors, []);
     assert.equal(fromXmlInv, expectedCanonicalInv.text);

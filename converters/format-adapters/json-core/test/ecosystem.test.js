@@ -141,7 +141,7 @@ test('JSON -> AEON matches canonical AEON representation (@altopelago/aeon-canon
     const root = generate(i, { safe: false });
     const json = toJson(root);
     const aeon = toAeonDocument(root);
-    const fromJson = jsonToAeon(json);
+    const fromJson = jsonToAeon(json, { sourceMetadata: false });
     const expectedCanonical = canonical.canonicalize(aeon);
     assert.deepEqual(expectedCanonical.errors, [], `canonicalize rejected seed ${i}:\n${aeon}`);
     assert.equal(fromJson, expectedCanonical.text, `seed ${i}\nJSON: ${json}`);

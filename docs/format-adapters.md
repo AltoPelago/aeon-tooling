@@ -15,30 +15,22 @@ was rewritten and no repository was nested inside tooling.
 
 ## Root and source metadata
 
-JSON, TOML, YAML and ALOG place the source value under an ordinary empty key:
+JSON objects, TOML root tables and YAML mappings default to native mapping.
+Their named members sit directly under `$`. JSON arrays and scalars, YAML
+sequences and scalars, and ALOG record lists use an ordinary empty key.
+Pass `{ mapping: 'root' }` or `--root` to wrap a JSON object, TOML table or YAML
+mapping explicitly. Empty source keys remain ordinary members.
 
-```aeon
-""@{source = |JSON|} = {
-  name = "Alice"
-}
-```
+XML uses a named `xml` node with ordered content and a separate `"?xml"` node
+for the optional declaration. XML accepts `rootName` or `--root <name>` to
+rename its wrapper. XML element attributes stay on their respective elements,
+including an authored `source` attribute.
+[XML adapter mapping](../converters/format-adapters/xml-core/README.md)
 
-JSON arrays and scalars use the same boundary. ALOG maps to a list of record
-lists. XML uses a named `xml` node with ordered content and a separate `"?xml"`
-node for the optional declaration. See the [XML adapter mapping](../converters/format-adapters/xml-core/README.md).
-
-The `source` attribute is a symbolic value on the adapter's wrapper. It records
-provenance. Exporters are selected explicitly and validate their supported values.
-Set `sourceMetadata: false` to omit provenance. XML element attributes stay on
-their element, including an authored `source` attribute.
-
-Portable AES has no event at `$`. Each named root, its metadata, and its
-children carry their own paths and count toward limits. Empty keys within
-imported objects remain ordinary members and must be unique.
-
-JSON and TOML consumers can select `{ mapping: 'native' }` or `--native` for the
-native object mapping. For XML, that option omits provenance and keeps the
-ordered wrapper. XML accepts `rootName` or `--root` to rename the import wrapper.
+AEON output records the source format, version where defined, and effective
+mapping in `aeon:header.provenance`. Set `sourceMetadata: false` to omit adapter
+provenance. Portable AES and Telex carry body records and have no event at
+`$`. Data paths and events count toward adapter limits.
 
 ## ALOG v1 decisions
 
@@ -133,8 +125,8 @@ for whitespace, delimiter escaping and compatibility limits.
 
 ## TOML 1.0 radix and integer-range update
 
-TOML wrappers now declare `source=|TOML|` and `version="1.0"` for the TOML 1.0.0
-syntax target. The playground recognizes that provenance during reverse export.
+TOML imports declare `source = |TOML|` and `version = "1.0"` in
+`aeon:header.provenance` for the TOML 1.0.0 syntax target.
 Import/export enforce signed 64-bit integer bounds using exact arithmetic.
 Explicit unsigned AEON integer radix bases 2/8/16 export losslessly as TOML
 binary/octal/hex values. Hex import normalizes to the uppercase AEON radix

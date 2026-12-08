@@ -7,21 +7,15 @@ supported syntax, API contract, limits and verification boundaries.
 
 Install with `npm ci --ignore-scripts` and run `npm test` in this directory.
 The CLI accepts `--aeon`, `--records` or `--annotations`; default output is Telex.
-Library entry: `src/index.js`, exporting `yamlToAes`, `yamlToAesWithAnnotations`,
-`yamlToAeon`, `yamlToTelex`, `aesToAeon` and `encodeTelex`.
+The library entry `src/index.js` exports `yamlToAes`, `yamlToAesWithAnnotations`,
+`yamlToAeon`, `yamlToTelex`, `aesToAeon` and `encodeTelex`. Use `yamlToDocument`
+for body records, effective mapping and header provenance together.
 
-Imports declare the YAML version and the adapter's coverage on the wrapper:
-
-```aeon
-""@{source = |YAML|, support = "limited", version = "1.2"} = {
-  name = "Alice"
-}
-```
-
-`version` identifies the source language version. `support="limited"` is our
-adapter coverage marker, not an official YAML conformance level. The adapter
-uses the official Core schema for scalar resolution with additional restrictions.
-`sourceMetadata: false` omits all three provenance attributes.
+YAML 1.2 mappings produce top-level AEON bindings by default. Sequences and
+scalars use `$.[""]`. Pass `{ mapping: 'root' }` or `--root` to wrap a mapping too.
+The AEON header records the source, YAML version and effective mapping.
+`sourceMetadata: false` omits header provenance. The adapter uses the YAML 1.2
+Core schema for scalar resolution with additional restrictions.
 
 ## Custom scalar tags as semantic comments
 
@@ -35,9 +29,15 @@ created: !CustomDate 2026-11-16
 The resulting transport document contains:
 
 ```aeon
-""@{source = |YAML|, support = "limited", version = "1.2"} = {
-  created = /@ yaml.tag("!CustomDate") @/ "2026-11-16"
+aeon:header = {
+  version = "1.0"
+  provenance = {
+    source = |YAML|
+    version = "1.2"
+    mapping = |native|
+  }
 }
+created = /@ yaml.tag("!CustomDate") @/ "2026-11-16"
 ```
 
 `yaml.tag(<JSON string>)` is an adapter-defined annotation convention, not a Core
@@ -97,20 +97,18 @@ annotation descriptor is:
   "kind": "annotation",
   "form": "block",
   "raw": "/@ yaml.tag(\"!CustomDate\") @/",
-  "target": { "kind": "path", "path": "$.[\"\"].created" }
+  "target": { "kind": "path", "path": "$.created" }
 }
 ```
 
 These are path-targeted, span-free adapter descriptors, not source-position claims.
 Compiling the rendered AEON produces the normal annotation stream with AEON
-source spans. `sourceMetadata: false` omits the wrapper's provenance attributes,
-not tag annotations. Tags and decoded values obey `maxStringCodepoints`; AES
+source spans. Tag annotations are kept even when `sourceMetadata: false`. Tags and decoded values obey `maxStringCodepoints`; AES
 records and generated annotations together count against `maxEvents`.
 
 `yamlToAeon` retains comments automatically. AES-only `yamlToAes` and Telex-only
 `yamlToTelex` reject tagged input with `YAML_ANNOTATIONS_REQUIRED`; plain AES or
-Telex cannot carry this side channel. Untagged inputs retain their existing API
-and output behavior. The old `tagMappings` option and `--tag-map` flag are removed;
+Telex cannot carry this side channel. The old `tagMappings` option and `--tag-map` flag are removed;
 passing them fails rather than being silently ignored.
 
 Bare canonical AEON generation discards comments. To preserve tag identity across

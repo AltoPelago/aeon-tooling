@@ -11,56 +11,80 @@ import { yamlToAes, yamlToAeon, yamlToTelex } from '../yaml-core/src/index.js';
 const coreUrl = new URL('../../../../aeon/implementations/typescript/packages/core/dist/index.js', import.meta.url);
 const core = existsSync(coreUrl) ? await import(coreUrl.href) : null;
 const cases = [
-  ['JSON', '{"name":"Alice","":{"":1}}', jsonToAes, jsonToAeon, jsonToTelex],
-  ['JSON', '[]', jsonToAes, jsonToAeon, jsonToTelex],
-  ['JSON', '42', jsonToAes, jsonToAeon, jsonToTelex],
-  ['TOML', 'name="Alice"\n""={""=1}', tomlToAes, tomlToAeon, tomlToTelex],
-  ['XML', '<?xml version="1.0"?><p a="1">hi<b/>there</p>', xmlToAes, xmlToAeon, xmlToTelex],
-  ['ALOG', '&LOG v1\n1, |a\\|b|, "a`b", &UTF8, ^abc, #ff, !none', alogToAes, alogToAeon, alogToTelex],
-  ['YAML', 'a: [1, 2]\n"": "yes"', yamlToAes, yamlToAeon, yamlToTelex],
+  ['JSON', '{"name":"Alice","":{"":1}}', '$.name', 'native', jsonToAes, jsonToAeon, jsonToTelex],
+  ['JSON', '[]', '$.[""]', 'root', jsonToAes, jsonToAeon, jsonToTelex],
+  ['JSON', '42', '$.[""]', 'root', jsonToAes, jsonToAeon, jsonToTelex],
+  ['TOML', 'name="Alice"\n""={""=1}', '$.name', 'native', tomlToAes, tomlToAeon, tomlToTelex, '1.0'],
+  ['XML', '<?xml version="1.0"?><p source="publisher">hi<b/>there</p>', '$.xml', 'native', xmlToAes, xmlToAeon, xmlToTelex, '1.0'],
+  ['ALOG', '&LOG v1\n1, |active|, &UTF8, ^abc, #ff, !none', '$.[""]', 'root', alogToAes, alogToAeon, alogToTelex, '1'],
+  ['YAML', 'a: [1, 2]\n"": "yes"', '$.a', 'native', yamlToAes, yamlToAeon, yamlToTelex, '1.2'],
+  ['YAML', '[1, 2]', '$.[""]', 'root', yamlToAes, yamlToAeon, yamlToTelex, '1.2'],
 ];
-for (const [format, input, toAes, toAeon, toTelex] of cases) {
-  test(`${format}: wrapper metadata and descendant paths (${input.slice(0, 20)})`, () => {
-    const records = toAes(input);
-    const root = format === 'XML' ? '$.xml' : '$.[""]';
-    assert.ok(records.some(record => record.path === root));
-    assert.deepEqual(records.find(record => record.path === root + '.@.source'),
-      { path: root + '.@.source', kind: 'SymbolicLiteral', value: format });
-    assert.ok(records.every(record => record.path.startsWith(root)
-      || (format === 'XML' && record.path.startsWith('$.["?xml"]'))));
-    assert.match(toAeon(input), new RegExp(`source = \\|${format}\\|`));
-    assert.equal(toAes(input, { sourceMetadata: false }).some(r => r.path === root + '.@.source'), false);
-  });
-  test(`${format}: portable Telex and AEON round trip (${input.slice(0, 20)})`, { skip: !core && 'Sibling built AEON core unavailable' }, () => {
-    const result = core.compileToTelex(toAeon(input, {includeHeader: false, sortKeys: false}));
-    assert.deepEqual(result.compile.errors, []);
-    assert.equal(result.telex, toTelex(input));
+
+for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of cases) {
+  test(format + ': effective mapping and header provenance (' + input.slice(0, 20) + ')', () => {
+    assert.ok(toAes(input).some(record => record.path === path));
+    assert.ok(toAes(input).every(record => !record.path.startsWith(path + '.@.source')));
+    const source = toAeon(input, { sortKeys: false });
+    assert.match(source, /^aeon:header = \{/);
+    assert.ok(source.includes('  provenance = {\n    mapping = |' + mapping + '|\n    source = |' + format + '|'));
+    if (version) assert.ok(source.includes('    version = "' + version + '"'));
+    assert.doesNotMatch(toAeon(input, { sourceMetadata: false }), /provenance = /);
+    assert.doesNotMatch(toAeon(input, { includeHeader: false }), /provenance = /);
+    if (core) {
+      const result = core.compileToTelex(source);
+      assert.deepEqual(result.compile.errors, []);
+      const provenance = result.compile.header.fields.get('provenance');
+      assert.deepEqual(Object.fromEntries(provenance.bindings.map(binding => [binding.key, binding.value.value])),
+        { mapping, source: format, ...(version && { version }) });
+      assert.equal(result.telex, toTelex(input));
+    }
   });
 }
-test('nested source empty keys stay unique and duplicate detection still applies', () => {
-  assert.equal(jsonToAes('{"":{"":1}}').at(-1).path, '$.[""].[""].[""]');
-  assert.throws(() => jsonToAes('{"":1,"\\u0000":2,"":3}'), /Duplicate/);
-  assert.throws(() => tomlToAes('""=1\n""=2'), /uplicate/);
-  assert.throws(() => jsonToAes('42', {mapping: 'native'}), /root must be an object/);
-  assert.equal(xmlToAes('<p/>', {mapping: 'native'})[0].path, '$.xml');
-});
-test('root and metadata count toward resource limits', () => {
-  for (const [fn, input] of [[jsonToAes, '{}'], [tomlToAes, ''], [xmlToAes, '<p/>']]) {
-    assert.throws(() => fn(input, {limits: {maxEvents: 1}}));
-    assert.throws(() => fn(input, {limits: {maxPathDepth: 0}}));
+
+test('empty names stay unique, with or without a root wrapper', () => {
+  const converters = [
+    [jsonToAes, '{"":{"":1}}'],
+    [tomlToAes, '""={""=1}'],
+    [yamlToAes, '"": {"": 1}'],
+  ];
+  for (const [toAes, source] of converters) {
+    assert.equal(toAes(source).at(-1).path, '$.[""].[""]');
+    assert.equal(toAes(source, { mapping: 'root' }).at(-1).path, '$.[""].[""].[""]');
   }
+  assert.throws(() => jsonToAes('{"":1,"":2}'), /Duplicate/);
+  assert.throws(() => tomlToAes('""=1\n""=2'), /uplicate/);
 });
 
-test('CLIs use the new wrapper by default and expose explicit legacy selection', () => {
-  for (const [fmt, input] of [['json', '42'], ['toml', 'a=1'], ['xml', '<p/>'], ['alog', '&LOG v1\n1'], ['yaml', 'a: 1']]) {
-    const bin = fileURLToPath(new URL(`../${fmt}-core/bin/${fmt}-aes.js`, import.meta.url));
-    const result = spawnSync(process.execPath, [bin, '--records'], {input, encoding: 'utf8'});
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout)[0].path, fmt === 'xml' ? '$.xml' : '$.[""]');
-    if (['json', 'toml', 'xml'].includes(fmt)) {
-      const legacy = spawnSync(process.execPath, [bin, '--native', '--records'], {input: fmt === 'json' ? '{"a":1}' : input, encoding: 'utf8'});
-      assert.equal(legacy.status, 0, legacy.stderr);
-      assert.equal(JSON.parse(legacy.stdout)[0].path, fmt === 'xml' ? '$.xml' : '$.a');
+test('limits count data events independently of provenance', () => {
+  assert.equal(jsonToAes('{}', { limits: { maxEvents: 1 } }).length, 0);
+  assert.equal(tomlToAes('a=1', { limits: { maxEvents: 1 } }).length, 1);
+  assert.equal(xmlToAes('<p/>', { limits: { maxEvents: 2 } }).length, 2);
+  assert.throws(() => xmlToAes('<p/>', { limits: { maxEvents: 1 } }), /event count/);
+  assert.throws(() => jsonToAes('{"a":1}', { mapping: 'root', limits: { maxEvents: 1 } }), { code: 'JSON_LIMIT_EXCEEDED' });
+});
+
+test('CLIs emit native data by default and expose explicit root mapping for objects', () => {
+  const cases = [
+    ['json', '{"a":1}', '$.a', 'native'],
+    ['json', '42', '$.[""]', 'root'],
+    ['toml', 'a=1', '$.a', 'native'],
+    ['xml', '<p/>', '$.xml', 'native'],
+    ['alog', '&LOG v1\n1', '$.[""]', 'root'],
+    ['yaml', 'a: 1', '$.a', 'native'],
+  ];
+  for (const [format, input, path, mapping] of cases) {
+    const bin = fileURLToPath(new URL('../' + format + '-core/bin/' + format + '-aes.js', import.meta.url));
+    const run = (...args) => {
+      const result = spawnSync(process.execPath, [bin, ...args], { input, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    assert.equal(JSON.parse(run('--records'))[0].path, path);
+    assert.ok(run('--aeon').includes('mapping = |' + mapping + '|'));
+    if (path === '$.a') {
+      assert.equal(JSON.parse(run('--root', '--records'))[0].path, '$.[""]');
+      assert.ok(run('--root', '--aeon').includes('mapping = |root|'));
     }
   }
 });
@@ -69,7 +93,7 @@ const integrationUrls = [
   new URL('../../../../sansa/src/index.js', import.meta.url),
   new URL('../../../../sansa/tools/query-web/runtime.mjs', import.meta.url),
 ];
-test('default wrapper supports AEOS constraints and SANSA empty-member queries', {
+test('explicit root mapping supports AEOS constraints and SANSA empty-member queries', {
   skip: !integrationUrls.every(url => existsSync(url)) && 'Built AEOS/SANSA sibling integrations unavailable',
 }, async () => {
   const [aeos, sansa, runtime] = await Promise.all(integrationUrls.map(url => import(url.href)));
@@ -77,10 +101,10 @@ test('default wrapper supports AEOS constraints and SANSA empty-member queries',
     {path: '$.[""]', constraints: {required: true, type: 'ObjectNode'}},
     {path: '$.[""].age', constraints: {required: true, type: 'NumberLiteral', min_value: '18'}},
   ]};
-  const telex = jsonToTelex('{"age":42,"name":"Alice"}');
+  const telex = jsonToTelex('{"age":42,"name":"Alice"}', { mapping: 'root' });
   const valid = aeos.validateTelex(telex, schema);
   assert.equal(valid.ok, true, JSON.stringify(valid.errors));
-  assert.equal(aeos.validateTelex(jsonToTelex('{"age":12}'), schema).ok, false);
+  assert.equal(aeos.validateTelex(jsonToTelex('{"age":12}', { mapping: 'root' }), schema).ok, false);
   const loaded = await runtime.namespaceFromTelexSource(telex);
   assert.equal(loaded.ok, true, JSON.stringify(loaded));
   const result = sansa.evaluateQuery('from $.[""] where .age >= 18 select .name', loaded.namespace);

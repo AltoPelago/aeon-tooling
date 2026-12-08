@@ -12,7 +12,7 @@ import { jsonToAes, jsonToTelex } from '../../../converters/format-adapters/json
 import { AesCastError, castAes, castTelex } from '../src/index.js';
 
 const invoice = '{"invoice":{"lines":[{"price":"125.40"},{"price":"90071992547409931234567890.00100"}]}}';
-const invoiceSelector = '$.[""].invoice.lines.*.price';
+const invoiceSelector = '$.invoice.lines.*.price';
 const decimal = parseDatatypeDescriptor('decimal');
 const inbound = {
   selector: invoiceSelector, fromKind: 'StringLiteral', fromDatatype: null,
@@ -98,10 +98,10 @@ test('a wildcard admits an existing empty collection and requires fields on ever
   const empty = jsonToAes('{"invoice":{"lines":[]}}');
   assert.deepEqual(castAes(empty, policy), empty);
   for (const [json, code, path] of [
-    ['{"invoice":{}}', 'CAST_MISSING_PATH', '$.[""].invoice.lines'],
-    ['{"invoice":{"lines":"wrong"}}', 'CAST_EXPECTED_CONTAINER', '$.[""].invoice.lines'],
-    ['{"invoice":{"lines":[{"price":"1"},{}]}}', 'CAST_MISSING_PATH', '$.[""].invoice.lines[1].price'],
-    ['{"invoice":{"lines":[{"price":1}]}}', 'CAST_SOURCE_KIND', '$.[""].invoice.lines[0].price'],
+    ['{"invoice":{}}', 'CAST_MISSING_PATH', '$.invoice.lines'],
+    ['{"invoice":{"lines":"wrong"}}', 'CAST_EXPECTED_CONTAINER', '$.invoice.lines'],
+    ['{"invoice":{"lines":[{"price":"1"},{}]}}', 'CAST_MISSING_PATH', '$.invoice.lines[1].price'],
+    ['{"invoice":{"lines":[{"price":1}]}}', 'CAST_SOURCE_KIND', '$.invoice.lines[0].price'],
   ]) {
     assert.throws(() => castAes(jsonToAes(json), policy), { code, path, rule: 1 });
   }
@@ -128,7 +128,7 @@ test('rejects invalid decimal text, implicit radix bases and unsupported selecto
 
 test('competing rules fail against the original input and leave it intact', () => {
   const input = jsonToAes(invoice);
-  const exact = { ...outbound, selector: '$.[""].invoice.lines[1].price' };
+  const exact = { ...outbound, selector: '$.invoice.lines[1].price' };
   const snapshot = structuredClone(input);
   assert.throws(() => castAes(input, { rules: [inbound, exact] }), {
     code: 'CAST_RULE_CONFLICT', firstRule: 1, rule: 2, path: exact.selector,
@@ -282,7 +282,7 @@ test('CLI reads Telex from stdin or a file and writes only complete successful o
   assert.equal(invalid.stdout, '');
   const { code, rule, path } = JSON.parse(invalid.stderr);
   assert.deepEqual({ code, rule, path }, {
-    code: 'CAST_INVALID_DECIMAL', rule: 1, path: '$.[""].invoice.lines[1].price',
+    code: 'CAST_INVALID_DECIMAL', rule: 1, path: '$.invoice.lines[1].price',
   });
 
   await writeFile(castPath, success.stdout);

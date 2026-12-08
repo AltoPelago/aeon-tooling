@@ -198,10 +198,11 @@ test('canonicalizes TOML decimal integers and floats without float conversion', 
   }
 });
 
-test('rejects empty keys, duplicate keys (including escaped), and illegal table redefinitions', () => {
-  expectError('"" = 1', 'TOML_EMPTY_KEY', { path: '$' });
-  expectError("'' = 1", 'TOML_EMPTY_KEY', { path: '$' });
-  expectError('a."" = 1', 'TOML_EMPTY_KEY');
+test('accepts empty keys and rejects duplicates and illegal table redefinitions', () => {
+  for (const source of ['"" = 1', "'' = 1"]) {
+    assert.deepEqual(tomlToAes(source), [{ path: '$.[""]', kind: 'NumberLiteral', value: '1' }]);
+  }
+  assert.equal(tomlToAes('a."" = 1').at(-1).path, '$.a.[""]');
   expectError('name = "Alice"\n"\\u006eame" = "Bob"', 'TOML_DUPLICATE_KEY', { line: 2, path: '$' });
   expectError('[a]\nx = 1\n[a]\ny = 2', 'TOML_DUPLICATE_TABLE', { path: '$.a' });
   expectError('a.b = 1\n[a]', 'TOML_DUPLICATE_TABLE', { path: '$.a' });
