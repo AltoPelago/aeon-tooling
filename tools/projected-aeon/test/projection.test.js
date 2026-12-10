@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  AEON_DOCUMENT_PROJECTION, DEFAULT_TELEX_LIMITS, encodeTelex, PARTIAL_AES_PROFILE,
+} from '@altopelago/aeon-aes';
+import { canonicalize } from '@altopelago/aeon-canonical';
+import { compileToTelex } from '@altopelago/aeon-core';
+import {
+  encodeProjectionContract, normalizeProjectionContract, projectAeon, projectAes, projectTelex, ProjectionError,
+} from '../src/index.js';
+
+function portable(source, options = {}) {
+  const result = compileToTelex(source, {
+    includeHeaders: true,
+    compile: { emitAnnotations: false },
+    ...options,
+  });
+  assert.deepEqual(result.compile.errors, []);
+  return result;
+}
+
+function body(source) {
+  return portable(source).records.filter(record => record.path !== undefined);
+}
+
+function diagnostic(code, properties) {
+  return error => {
+    assert.ok(error instanceof ProjectionError);
+    assert.equal(error.code, code);
+    for (const [key, value] of Object.entries(properties ?? {})) assert.equal(error[key], value);
+    return true;
+  };
+}
+
+test('default projection matches Canonical AEON byte for byte', () => {
+  for (const source of [
+    '',
+    'aeon:header={}\n',
+    'z = "hello\\r\\nworld"\na = ~z\n<product\\A\\:VendorItem(1.00, "name")>\n',
+    '\uFEFFx=1\r\ny=[3,2,1]\r\n',
+  ]) {
+    const canonical = canonicalize(source);
+    assert.deepEqual(canonical.errors, []);
+    assert.equal(projectAeon(source), canonical.text);
+    assert.equal(projectAeon(source, { version: 1 }), canonical.text);
+    assert.equal(projectAeon(canonical.text), canonical.text);
+  }
+});
+
+test('contract encoding resolves defaults in fixed field order', () => {
+  const defaults = normalizeProjectionContract();
+  assert.ok(Object.isFrozen(defaults));
+  assert.equal(encodeProjectionContract(),
+    '{"version":1,"ordered":false,"minimised":false,"line_normalised":false,"target_mode":null,"lossy":false}');
+  assert.equal(encodeProjectionContract({ lossy: false, ordered: true, version: 1 }),
+    encodeProjectionContract({ ordered: true }));
+  assert.notEqual(encodeProjectionContract(), encodeProjectionContract({ line_normalised: true }));
+  assert.notEqual(encodeProjectionContract(), encodeProjectionContract({ target_mode: 'transport' }));
+  for (const [contract, option] of [
+    [{ version: 2 }, 'version'],
+    [{ unknown: true }, 'unknown'],
+    [{ ordered: 'true' }, 'ordered'],
+    [{ minimised: undefined }, 'minimised'],
+    [{ target_mode: 'native' }, 'target_mode'],
+    [{ lossy: 1 }, 'lossy'],
+    [null, undefined],
+  ]) assert.throws(() => normalizeProjectionContract(contract), diagnostic('PROJECT_INVALID_CONTRACT', { option }));
+});
+
+test('ordering follows reference dependencies and preserves sequence positions', () => {
+  const first = 'z = 1\nx = 2\na = ~z\nitems = [{b=1,a=2}, 3, 2]\nb = ~>a\n';
+  const second = 'items = [{a=2,b=1}, 3, 2]\nz = 1\na = ~z\nb = ~>a\nx = 2\n';
+  const contract = { ordered: true };
+  assert.equal(projectAeon(first, contract), projectAeon(second, contract));
+  assert.deepEqual(body(projectAeon(first, contract)).map(({ path }) => path), [
+    '$.items', '$.items[0]', '$.items[0].a', '$.items[0].b', '$.items[1]', '$.items[2]',
+    '$.x', '$.z', '$.a', '$.b',
+  ]);
+  assert.notEqual(projectAeon(first, contract),
+    projectAeon(first.replace(', 3, 2]', ', 2, 3]'), contract));
+  const unicode = projectAeon('"𐀀"=2\n"\uE000"=1', contract);
+  assert.deepEqual(body(unicode).map(({ value }) => value), ['1', '2']);
+});
+
+test('minimisation preserves authored order, significant line breaks and literal values', () => {
+  const source = 'aeon:header={mode="transport"}\nz  =  {b = 2, a = " = ,  "}\na=[3, 2]\n';
+  const result = projectAeon(source, { minimised: true });
+  assert.equal(result, 'aeon:header={\nmode="transport"\n}\nz={\nb=2\na=" = ,  "\n}\na=[3,2]\n');
+  assert.deepEqual(body(result), body(source));
+});
+
+test('line normalization operates on decoded textual values after trimtick parsing', () => {
+  const source = [
+    'z = "first\\r\\r\\nsecond\\r\\nthird\\rfourth\\n"',
+    'escaped = "one\\r\\ntwo"',
+    'physical = `one\r\ntwo`',
+    'mixed = `one\r\\ntwo`',
+    'mixed_other = `one\\r\ntwo`',
+    'trimmed = >`\n  one\\r\\n  two\n`',
+    'other = "\\u0085\\u2028\\u2029\\u000b\\u000c"',
+    '"key\\r"@{label="line\\r"}:Text["clarifier\\r"] = |symbol\\r|',
+    'sep = ^"separator\\r"',
+    'address = ~["key\\r"]',
+  ].join('\n');
+  const original = body(source);
+  const contract = { line_normalised: true };
+  const result = projectAeon(source, contract);
+  const values = body(result).map(({ value }) => value);
+  assert.deepEqual(values.slice(0, 7), [
+    'first\n\nsecond\nthird\nfourth\n',
+    'one\ntwo', 'one\ntwo', 'one\ntwo', 'one\ntwo', 'one\ntwo',
+    '\u0085\u2028\u2029\u000b\u000c',
+  ]);
+  assert.deepEqual(body(result).slice(7), original.slice(7).map(record =>
+    record.path.endsWith('.@.label') ? { ...record, value: 'line\n' } : record));
+  assert.equal(original[0].value, 'first\r\r\nsecond\r\nthird\rfourth\n');
+  assert.equal(projectAeon(result, contract), result);
+});
+
+test('normalization falls back to a string when trimming would lose a newline', () => {
+  const source = 'text = >`end\\r`';
+  const options = { line_normalised: true };
+  assert.match(projectAeon(source, options), /text = "end\\n"/u);
+  assert.throws(() => projectAeon('text:trimtick = >`end\\r`', options),
+    diagnostic('PROJECT_UNREPRESENTABLE', { option: 'line_normalised', path: '$.text' }));
+  assert.throws(() => projectAeon(source + '\nref:prose = ~text', options),
+    diagnostic('PROJECT_UNREPRESENTABLE', { option: 'line_normalised', path: '$.text' }));
+});
+
+test('all three representation options compose and reach a fixed point', () => {
+  const source = 'aeon:mode="transport"\nz = "first\\r\\nsecond"\na = ~z\n<item\\id\\(2, 1)>';
+  for (const ordered of [false, true]) {
+    for (const minimised of [false, true]) {
+      for (const line_normalised of [false, true]) {
+        const contract = { ordered, minimised, line_normalised };
+        const output = projectAeon(source, contract);
+        assert.equal(projectAeon(output, contract), output, JSON.stringify(contract));
+        assert.equal(body(output).find(record => record.path === '$.z').value,
+          line_normalised ? 'first\nsecond' : 'first\r\nsecond');
+      }
+    }
+  }
+  const lf = source.replace('\\r\\n', '\\n');
+  assert.notEqual(projectAeon(source), projectAeon(lf));
+  const contract = { ordered: true, minimised: true, line_normalised: true };
+  assert.equal(projectAeon(source, contract), projectAeon(lf, contract));
+  assert.equal(projectAeon(source, contract),
+    'aeon:header={\nmode="transport"\n}\n<item\\id\\(2,1)>\nz="first\\nsecond"\na=~z\n');
+});
+
+test('transport and custom keep nested custom claims and intrinsic structural keys', () => {
+  const source = [
+    'aeon:mode="custom"',
+    's:list<list<VendorItem>>["meta"] = []',
+    'x@{quality:VendorLabel="ok"}:VendorNumber=2',
+    '<item\\I\\:Vendor<ItemType>(:VendorValue=1)>',
+  ].join('\n');
+  for (const target_mode of ['transport', 'custom']) {
+    const result = projectAeon(source, { target_mode });
+    assert.deepEqual(body(result), body(source));
+    assert.equal(portable(result).compile.header.fields.get('mode').value, target_mode);
+  }
+  assert.throws(() => projectAeon(source, { target_mode: 'strict' }),
+    diagnostic('PROJECT_CUSTOM_DATATYPE', { option: 'target_mode', path: '$.s' }));
+  assert.throws(() => projectAeon('x=[{a:list<list<VendorType>>=[]}]', { target_mode: 'strict' }),
+    diagnostic('PROJECT_CUSTOM_DATATYPE', { option: 'target_mode', path: '$.x[0].a' }));
+});
+
+test('lossy conversion drops customs, preserves reserved outer claims and infers required reference types', () => {
+  const source = [
+    'z:Vendor = "hello"',
+    'a:Vendor = ~z',
+    'b = ~>a',
+    'l:list<Vendor>["meta"] = []',
+    '<item\\id\\:Vendor(:Other=1)>',
+  ].join('\n');
+  const result = projectAeon(source, { target_mode: 'strict', lossy: true, ordered: true, minimised: true });
+  const records = new Map(body(result).map(record => [record.path, record]));
+  assert.equal(records.get('$.z').datatype, 'string');
+  assert.equal(records.get('$.a').datatype, 'string');
+  assert.equal(records.get('$.a').value, '$.z');
+  assert.equal(records.get('$.b').kind, 'PointerReference');
+  assert.equal(records.get('$.b').datatype, 'string');
+  assert.equal(records.get('$.l').datatype, 'list');
+  assert.deepEqual(records.get('$.l').generics, []);
+  assert.deepEqual(records.get('$.l').clarifiers, [{ kind: 'StringLiteral', value: 'meta' }]);
+  assert.equal(records.get('$.item').tag, 'item');
+  assert.equal(records.get('$.item').identity, 'id');
+  assert.equal(records.get('$.item').datatype, undefined);
+  assert.equal(records.get('$.item[0]').datatype, undefined);
+  assert.equal(projectAeon(result, { target_mode: 'strict', lossy: true, ordered: true, minimised: true }), result);
+  assert.deepEqual(body(projectAeon('z:Vendor = "hello"', { lossy: true })),
+    [{ path: '$.z', kind: 'StringLiteral', value: 'hello' }]);
+});
+
+test('mode projection infers required annotation types while retaining optional untyped annotations', () => {
+  const source = 'items@{size=1}=[@{visible=true}=1]\n<tag@{visible=true}(1)>';
+  for (const target_mode of ['custom', 'strict']) {
+    const output = new Map(body(projectAeon(source, { target_mode })).map(record => [record.path, record]));
+    assert.equal(output.get('$.items').datatype, 'list');
+    assert.equal(output.get('$.items.@.size').datatype, 'number');
+    assert.equal(output.get('$.items[0].@.visible').datatype, undefined);
+    assert.equal(output.get('$.tag.@.visible').datatype, 'boolean');
+  }
+});
+
+test('portable AES and Telex recompile complete body and document streams', () => {
+  const source = 'aeon:header={mode="transport", label="from\\r\\nAEON"}\n' +
+    'z@{note="before\\rafter"} = 9007199254740993\n' +
+    '<item\\id\\:Vendor(3, 1)>\na = ~z.@.note\n';
+  const { records, telex } = portable(source, { sourceBytes: Buffer.from(source) });
+  const snapshot = structuredClone(records);
+  const contract = { target_mode: 'strict', lossy: true, line_normalised: true, ordered: true, minimised: true };
+  assert.equal(projectAes(records), projectAeon(source));
+  assert.equal(projectAes(records, contract), projectAeon(source, contract));
+  assert.equal(projectTelex(telex, contract), projectAeon(source, contract));
+  assert.deepEqual(records, snapshot);
+  const bodyOnly = body(source);
+  assert.equal(projectTelex(encodeTelex(bodyOnly)), projectAes(bodyOnly));
+});
+
+test('portable trimtick claims on references reconstruct the required literal form', () => {
+  const { records } = portable('x = >`one\\ntwo`\ny:prose = ~x\n');
+  const result = projectAes(records, { minimised: true });
+  assert.match(result, /x=>`/u);
+  assert.equal(body(result)[0].value, 'one\ntwo');
+  assert.equal(body(result)[1].value, '$.x');
+});
+
+test('portable datatype comparison uses record contents across JS and Telex', () => {
+  const { records, telex } = portable('items:list<string>["labels"] = []');
+  const [record] = records;
+  const plainData = value => Object.assign(Object.create(null), value);
+  const native = plainData({
+    ...record,
+    generics: record.generics.map(plainData),
+    clarifiers: record.clarifiers.map(plainData),
+  });
+  assert.equal(projectAes([native]), projectTelex(telex));
+});
+
+test('invalid Core and portable inputs fail explicitly', () => {
+  assert.throws(() => projectAeon('first = ~later\nlater = 1', { ordered: true }),
+    diagnostic('PROJECT_INVALID_INPUT', { path: '$.first' }));
+  assert.throws(() => projectAeon('aeon:mode="strict"\na=1'),
+    diagnostic('PROJECT_INVALID_INPUT', { path: '$.a' }));
+  assert.throws(() => projectAes([{ path: '$.missing.x', kind: 'StringLiteral', value: 'abc' }]),
+    diagnostic('PROJECT_INVALID_INPUT', { path: '$.missing.x' }));
+  assert.throws(() => projectAes([{ path: '$.a', kind: 'NumberLiteral', value: '+1' }]),
+    diagnostic('PROJECT_INVALID_INPUT', { path: '$.a' }));
+  assert.throws(() => projectTelex(encodeTelex([], { profile: PARTIAL_AES_PROFILE })),
+    diagnostic('PROJECT_UNSUPPORTED_PROFILE'));
+});
+
+test('Telex checks its declared projection, header order, and provenance', () => {
+  const header = { header: '$.["aeon:label"]', kind: 'StringLiteral', value: 'label' };
+  const value = { path: '$.a', kind: 'NumberLiteral', value: '1' };
+  const wire = encodeTelex([value]);
+  const document = encodeTelex([header, value], { projection: AEON_DOCUMENT_PROJECTION });
+  assert.equal(projectTelex(document), projectAes([header, value]));
+  const [preamble, metadata, binding] = document.trimEnd().split('\n\n');
+  for (const [invalid, detail] of [
+    [wire.replace('\n\n', '\nprojection=other.v1\n\n'), 'AES_UNSUPPORTED_PROJECTION'],
+    [document.replace('projection=aeon.document.v1\n', ''), 'AES_HEADER_REQUIRES_PROJECTION'],
+    [[preamble, binding, metadata].join('\n\n') + '\n', 'AES_HEADER_ORDER'],
+    [wire + 'origin=invalid\n', 'AES_INVALID_ORIGIN'],
+    [wire + 'span=0:1\n', 'AES_SPAN_REQUIRES_ORIGIN'],
+    [wire.replace('path=$.a\n', ''), 'AES_MISSING_ADDRESS'],
+  ]) {
+    assert.throws(() => projectTelex(invalid), error =>
+      error instanceof ProjectionError && error.code === 'PROJECT_INVALID_INPUT' && error.cause.code === detail);
+  }
+});
+
+test('native AES rejects oversized record arrays before inspecting the first record', () => {
+  const oversized = new Array(DEFAULT_TELEX_LIMITS.maxEvents + 1);
+  let reads = 0;
+  Object.defineProperty(oversized, 0, { get() { reads += 1; return undefined; } });
+  assert.throws(() => projectAes(oversized), /AES event count/u);
+  assert.equal(reads, 0);
+});
+
+test('native AES rejects oversized descriptors before inspecting later components', () => {
+  let reads = 0;
+  const leaf = { datatype: 'string', get generics() { reads += 1; return []; }, clarifiers: [] };
+  const descriptor = child => ({ datatype: 'list', generics: [child], clarifiers: [] });
+  const record = { path: '$.a', kind: 'ListNode', ...descriptor(descriptor(descriptor(leaf))) };
+  assert.throws(() => projectAes([record]), error =>
+    error instanceof ProjectionError && error.code === 'PROJECT_INVALID_INPUT' &&
+    error.cause.code === 'AES_DATATYPE_DEPTH' && error.path === '$.a');
+  assert.equal(reads, 0);
+  const valid = { path: '$.a', kind: 'ListNode', ...descriptor({ datatype: 'string', generics: [], clarifiers: [] }) };
+  assert.match(projectAes([valid]), /a:list<string>/u);
+});
+
+test('CLI reads source and Telex, emits only the projection, and reports errors', () => {
+  const cli = fileURLToPath(new URL('../bin/aeon-project.js', import.meta.url));
+  const source = 'a = "one\\r\\ntwo"\n';
+  const contract = { line_normalised: true, minimised: true };
+  const args = ['--line-normalised', '--minimised'];
+  const expected = projectAeon(source, contract);
+  for (const [input, inputArgs] of [
+    [source, []], [portable(source).telex, ['--from', 'telex']],
+  ]) {
+    const result = spawnSync(process.execPath, [cli, ...args, ...inputArgs, '-'], { input, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.equal(result.stderr, '');
+  }
+  const malformed = spawnSync(process.execPath, [cli], { input: Buffer.from([0xff]), encoding: 'utf8' });
+  assert.equal(malformed.status, 1);
+  assert.equal(malformed.stdout, '');
+  assert.equal(JSON.parse(malformed.stderr).code, 'PROJECT_INVALID_INPUT');
+  const invalidMode = spawnSync(process.execPath, [cli, '--target-mode', 'unknown'], {
+    input: Buffer.from([0xff]), encoding: 'utf8',
+  });
+  assert.equal(invalidMode.status, 1);
+  assert.equal(invalidMode.stdout, '');
+  assert.equal(JSON.parse(invalidMode.stderr).code, 'PROJECT_INVALID_CONTRACT');
+});

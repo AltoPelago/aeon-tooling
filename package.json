@@ -6,6 +6,7 @@
     "test": "npm run test --prefix web/highlighter/aeon-code-block && npm run test --prefix converters/md-to-and && npm run test:adapters && npm run test:editor-properties",
     "test:editor-properties": "node --test test/property-literals.test.mjs",
     "test:web": "npm run test --prefix web/highlighter/aeon-code-block",
+    "test:projected-aeon": "npm run test --prefix tools/projected-aeon",
     "test:md-to-and": "npm run test --prefix converters/md-to-and",
     "install:vscode": "pnpm --dir ide/vscode/aeon install --frozen-lockfile --node-linker=hoisted",
     "test:vscode:grammar": "pnpm --dir ide/vscode/aeon test:grammar",

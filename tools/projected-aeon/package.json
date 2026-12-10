@@ -1,0 +1,25 @@
+{
+  "name": "@altopelago/projected-aeon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic AEON representation under an explicit projection contract",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "aeon-project": "./bin/aeon-project.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@altopelago/aeon-aes": "0.18.2",
+    "@altopelago/aeon-canonical": "0.18.2",
+    "@altopelago/aeon-core": "0.18.2",
+    "@altopelago/aeon-lexer": "0.18.2",
+    "@altopelago/aeon-parser": "0.18.2"
+  }
+}
