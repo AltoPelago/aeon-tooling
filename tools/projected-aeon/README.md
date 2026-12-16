@@ -2,7 +2,7 @@
 
 Projected AEON is an optional JavaScript library and command-line tool for the
 draft v1 projection contract. The default projection delegates to Canonical
-AEON 0.18.2 and produces its exact bytes.
+AEON 0.19.0 and produces its exact bytes.
 
 ## Run the CLI
 
@@ -48,6 +48,13 @@ datatypes, identities and values, with `origin` and `span` treated as
 provenance belonging to the original artifact. When a contract cannot be
 satisfied, the library throws a `ProjectionError` with a code and the option or
 AES path where available.
+
+AEON 0.19.0 requires source clones and pointers to target an earlier body
+binding. If `~["aeon:version"]` previously read a header field, replace the
+reference with an explicit value or add a prior body binding. Use explicit
+values for header fields that previously contained references. Complete AES
+and Telex document projections continue to carry header records separately
+from body records.
 
 ## Draft v1 contract
 
