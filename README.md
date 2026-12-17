@@ -28,13 +28,27 @@ full editor presentation, evaluation or installed-artifact acceptance.
 
 ## Published stable integration
 
-The browser highlighter, lexer, and ALOG compiler use exact published AEON
-`0.18.1` packages. Run `npm ci --ignore-scripts` at the root and
+The browser highlighter and lexer use published AEON `0.18.1` packages.
+The ALOG compiler and Projected AEON use published `0.19.0` packages.
+Run `npm ci --ignore-scripts` at the root and
 `npm run install:adapters` for the separate adapter graphs. See
 [release integration](RELEASING.md#published-stable-registry-inputs) for the package
 origins and verification scope.
 
 ## Validation
+
+The [AEON 0.19.0 compatibility workflow](.github/workflows/aeon-compatibility.yml)
+runs the Projected AEON and format-adapter suites on pull requests to
+`main`, pushes to `main`, and manual runs. It replays the checked-in ASP
+Telex fixture, checks cycle and fixed-list forward-reference errors, and
+compares body-only Telex with provenance enabled and disabled. Any skip
+fails the job.
+
+To run the job locally, put Tooling and the AES, SANSA, and Aeonite CTS
+checkouts from the workflow side by side in a disposable workspace. Then
+run `bash aeon-tooling/scripts/ci/aeon-compatibility/run.sh` with Node.js
+24.22.2. The runner installs the locked npm packages and prepares the
+sibling AEON package layout.
 
 ```sh
 npm run test
