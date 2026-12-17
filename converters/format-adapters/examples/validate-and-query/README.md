@@ -102,8 +102,9 @@ query bindings. The pipeline verifies this capability before running a query.
 XML price and active values are strings; the XML query compares `"true"` rather
 than a boolean. YAML date-shaped text is also a string under this profile.
 TOML and ALOG dates remain native dates. AEOS checks these distinctions without
-coercion. Source provenance attributes remain available in the explicit `.@`
-address space throughout the pipeline.
+coercion. Authored XML element attributes remain available in the explicit `.@`
+address space. Adapter provenance is emitted in the header of rendered AEON.
+The validation and query pipeline uses body-only records.
 
 ## Verification
 

@@ -160,8 +160,9 @@ playground export policies; the forward adapter library APIs are unchanged.
   imported root. For JSON, YAML, TOML or ALOG export, a sole empty-key binding
   without recognized provenance is ambiguous. Lossless export reports
   `AMBIGUOUS_ROOT_MAPPING`. Supply `mapping: "native"` to keep the member or
-  `mapping: "root"` to unwrap it in the conversion request, or add the
-  corresponding mapping to `aeon:header.provenance` in the editor.
+  `mapping: "root"` to unwrap it in the conversion request. In the editor,
+  supply the original format and mapping together in the header, for example
+  `aeon:header = { provenance = { source = |JSON|, mapping = |native| } }`.
   Recognized legacy source attributes still identify a wrapped root. Lossy
   export retains the legacy default of unwrapping an unmarked empty-key binding.
 - The playground keeps recognized adapter provenance on AEON output and omits

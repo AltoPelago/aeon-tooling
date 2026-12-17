@@ -48,10 +48,10 @@ TOML 1.0 root table members become top-level AEON bindings by default. Pass
 ## Third-format adapter principles
 
 - **No coercion:** A date-looking or reference-looking string remains a `StringLiteral`.
-- **No repair:** Empty keys (`"" = 1`, `'' = 1`), duplicate keys (after escape decoding), and illegal table redefinitions are rejected, not renamed or merged.
+- **No repair:** Empty keys (`"" = 1`, `'' = 1`) are preserved. Duplicate keys after escape decoding and illegal table redefinitions are rejected.
 - **No silent data loss:** Decimal and float lexemes are normalized as text without IEEE-754 float conversion; fractional-second precision on times is preserved.
 - **No invented semantics:** Property names like `"@"`, `"$"`, or `"aeon:mode"` remain ordinary object members.
-- **No structural reinterpretation:** Every TOML document is already a root table, mapping directly to `$`.
+- **Root table:** TOML maps directly to `$` by default. The explicit root mapping wraps the table at `$.[""]`.
 
 ## Usage
 

@@ -193,6 +193,14 @@ test('playground: ordered XML markup, declaration and source attributes round tr
     '<?xml version="1.0"?>\n<person version="2" source="publisher"/>\n');
   const undeclared = convert({from:'xml', to:'aeon', source:'<person source="publisher"/>'}).output;
   assert.equal(convert({from:'aeon', to:'xml', source:undeclared}).output, '<person source="publisher"/>\n');
+  const authoredWrapper = undeclared.replace('<xml(', '<xml@{source = |XML|}(');
+  assert.notEqual(authoredWrapper, undeclared);
+  for (const mode of ['lossless', 'lossy']) {
+    assert.throws(() => convert({from:'aeon', to:'xml', source:authoredWrapper, mode}),
+      {code:'UNREPRESENTABLE', path:'$.xml'});
+    const legacy = '<xml@{source = |XML|}(<person@{source = "publisher"}>)>';
+    assert.equal(convert({from:'aeon', to:'xml', source:legacy, mode}).output, '<person source="publisher"/>\n');
+  }
 });
 
 test('playground: XML exporter rejects invalid document shapes and markup data', options, () => {

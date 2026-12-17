@@ -242,18 +242,18 @@ function xmlDeclaration(node) {
   }
   return output + '?>\n';
 }
-function xml(document, notes) {
+function xml(document, notes, headerProvenance) {
   const wrapper = document.members.get(XML_DOCUMENT_TAG);
   const declaration = document.members.get(XML_DECLARATION_TAG);
   if (wrapper?.kind !== 'NodeLiteral' || wrapper.tag !== XML_DOCUMENT_TAG
     || document.members.size !== 1 + Number(Boolean(declaration))) {
     reject(document, 'XML output requires an xml document wrapper and an optional ?xml declaration.');
   }
-  xmlPlain(wrapper, ['source']);
-  const provenance = wrapper.attrs.get('source');
-  if (provenance) {
-    xmlPlain(provenance);
-    if (provenance.kind !== 'SymbolicLiteral' || provenance.value !== 'XML') reject(provenance, 'The XML document wrapper only admits symbolic XML provenance.');
+  xmlPlain(wrapper, headerProvenance ? [] : ['source']);
+  const legacySource = wrapper.attrs.get('source');
+  if (legacySource) {
+    xmlPlain(legacySource);
+    if (legacySource.kind !== 'SymbolicLiteral' || legacySource.value !== 'XML') reject(legacySource, 'The XML document wrapper only admits symbolic XML provenance.');
     notes.push('Source provenance is omitted from the exported document.');
   }
   let elementCount = 0;
@@ -421,7 +421,7 @@ export function createConverter(core) {
         && !legacySource.attrs.size && !legacySource.datatype;
       if (mode === 'lossless' && rootMapping === undefined && !legacyWrapper) {
         throw new ConversionError(
-          'A single empty-key binding can represent a member or a wrapped root. Specify native or root mapping.',
+          'A single empty-key binding can represent a member or a wrapped root. Supply native or root mapping in the request, or specify source and mapping in header provenance.',
           root.path, 'AMBIGUOUS_ROOT_MAPPING');
       }
       if (legacyWrapper) {
@@ -446,7 +446,7 @@ export function createConverter(core) {
     let output;
     if (to === 'json') output = json(root) + '\n';
     if (to === 'yaml') output = yaml(root) + '\n';
-    if (to === 'xml') { output = xml(document, notes) + '\n'; xmlToAes(output, {preserveWhitespace: true}); }
+    if (to === 'xml') { output = xml(document, notes, provenance) + '\n'; xmlToAes(output, {preserveWhitespace: true}); }
     if (to === 'toml') {
       plain(root);
       if (root.kind !== 'ObjectNode') reject(root, 'TOML requires an object root.');

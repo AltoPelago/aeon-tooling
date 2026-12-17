@@ -22,34 +22,36 @@ const cases = [
 ];
 
 for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of cases) {
-  test(format + ': effective mapping and header provenance (' + input.slice(0, 20) + ')', () => {
+  const label = format + ' (' + input.slice(0, 20) + ')';
+  test(label + ': effective mapping and header provenance', () => {
     assert.ok(toAes(input).some(record => record.path === path));
     assert.ok(toAes(input).every(record => !record.path.startsWith(path + '.@.source')));
     const source = toAeon(input, { sortKeys: false });
     assert.match(source, /^aeon:header = \{/);
     assert.ok(source.includes('  provenance = {\n    mapping = |' + mapping + '|\n    source = |' + format + '|'));
     if (version) assert.ok(source.includes('    version = "' + version + '"'));
-    const withoutProvenance = toAeon(input, { sourceMetadata: false, sortKeys: false });
-    assert.doesNotMatch(withoutProvenance, /provenance = /);
+    assert.doesNotMatch(toAeon(input, { sourceMetadata: false }), /provenance = /);
     assert.doesNotMatch(toAeon(input, { includeHeader: false }), /provenance = /);
-    if (core) {
-      const result = core.compileToTelex(source);
-      assert.deepEqual(result.compile.errors, []);
-      const provenance = result.compile.header.fields.get('provenance');
-      assert.deepEqual(Object.fromEntries(provenance.bindings.map(binding => [binding.key, binding.value.value])),
-        { mapping, source: format, ...(version && { version }) });
-      assert.equal(result.telex, toTelex(input));
-      for (const [enabled, rendered] of [[true, source], [false, withoutProvenance]]) {
-        const body = core.compileToTelex(rendered);
-        const document = core.compileToTelex(rendered, { includeHeaders: true });
-        assert.deepEqual(body.compile.errors, []);
-        assert.deepEqual(document.compile.errors, []);
-        assert.equal(body.telex, result.telex);
-        assert.deepEqual(document.records.filter(record => 'path' in record), body.records);
-        assert.equal(document.records.some(record => record.header === '$.["aeon:provenance"]'), enabled);
-        assert.equal(document.compile.events.some(event =>
-          event.sourcePlane === 'header' && event.normalizedPath === '$.<"aeon">.provenance.mapping'), enabled);
-      }
+  });
+
+  test(label + ': Core body and document projections', {
+    skip: !core && 'Built sibling AEON Core unavailable',
+  }, () => {
+    const expected = toTelex(input);
+    for (const sourceMetadata of [true, false]) {
+      const rendered = toAeon(input, { sourceMetadata, sortKeys: false });
+      const body = core.compileToTelex(rendered);
+      const document = core.compileToTelex(rendered, { includeHeaders: true });
+      assert.deepEqual(body.compile.errors, []);
+      assert.deepEqual(document.compile.errors, []);
+      const provenance = document.compile.header.fields.get('provenance');
+      assert.deepEqual(provenance && Object.fromEntries(provenance.bindings.map(binding => [binding.key, binding.value.value])),
+        sourceMetadata ? { mapping, source: format, ...(version && { version }) } : undefined);
+      assert.equal(body.telex, expected);
+      assert.deepEqual(document.records.filter(record => 'path' in record), body.records);
+      assert.equal(document.records.some(record => record.header === '$.["aeon:provenance"]'), sourceMetadata);
+      assert.equal(document.compile.events.some(event =>
+        event.sourcePlane === 'header' && event.normalizedPath === '$.<"aeon">.provenance.mapping'), sourceMetadata);
     }
   });
 }
