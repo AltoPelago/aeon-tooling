@@ -17,10 +17,10 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@altopelago/aeon-aes": "0.18.0",
-    "@altopelago/sansa": "0.16.0"
+    "@altopelago/aeon-aes": "0.18.1",
+    "@altopelago/sansa": "0.16.1"
   },
   "devDependencies": {
-    "@altopelago/aeos-core": "0.18.0"
+    "@altopelago/aeos-core": "0.18.1"
   }
 }

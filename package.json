@@ -6,6 +6,7 @@
     "test": "npm run test --prefix web/highlighter/aeon-code-block && npm run test --prefix converters/md-to-and && npm run test:adapters && npm run test:editor-properties",
     "test:editor-properties": "node --test test/property-literals.test.mjs",
     "test:web": "npm run test --prefix web/highlighter/aeon-code-block",
+    "test:projected-aeon": "npm run test --prefix tools/projected-aeon",
     "test:md-to-and": "npm run test --prefix converters/md-to-and",
     "install:vscode": "pnpm --dir ide/vscode/aeon install --frozen-lockfile --node-linker=hoisted",
     "test:vscode:grammar": "pnpm --dir ide/vscode/aeon test:grammar",
@@ -25,8 +26,8 @@
     "examples:adapters": "node converters/format-adapters/examples/validate-and-query/run.mjs"
   },
   "devDependencies": {
-    "@altopelago/aeon-highlight": "0.18.0",
-    "@altopelago/aeon-lexer": "0.18.0",
+    "@altopelago/aeon-highlight": "0.18.1",
+    "@altopelago/aeon-lexer": "0.18.1",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.3.2"
   }

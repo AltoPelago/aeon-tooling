@@ -10,6 +10,7 @@ It groups tooling by product and integration surface:
 - `grammar/`: shared grammar/parser assets, including `tree-sitter-aeon`.
 - `converters/`: document and format translation tools.
 - `tools/aes-cast/`: policy-driven casting of portable AES values and datatypes.
+- `tools/projected-aeon/`: deterministic AEON representations under explicit projection contracts.
 - `web/highlighter/`: browser/web syntax highlighting components.
 - `language-spec/`
 - `scripts/`
@@ -28,7 +29,7 @@ full editor presentation, evaluation or installed-artifact acceptance.
 ## Published stable integration
 
 The browser highlighter, lexer, and ALOG compiler use exact published AEON
-`0.18.0` packages. Run `npm ci --ignore-scripts` at the root and
+`0.18.1` packages. Run `npm ci --ignore-scripts` at the root and
 `npm run install:adapters` for the separate adapter graphs. See
 [release integration](RELEASING.md#published-stable-registry-inputs) for the package
 origins and verification scope.
@@ -104,3 +105,9 @@ features, reverse-export restrictions and the XML CDATA preservation contract.
 Use the [AES Casting Tool](tools/aes-cast/README.md) to apply explicit
 scalar conversions and datatype edits to complete AES. It provides a
 library and a Telex command-line interface for the same policies.
+
+## Projected AEON
+
+The [Projected AEON pilot](tools/projected-aeon/README.md) provides a JavaScript
+library and the `aeon-project` CLI for reference-safe ordering, minimisation,
+line normalization and document mode conversion.
