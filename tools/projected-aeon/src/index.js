@@ -76,8 +76,17 @@ function validatePortable(records, projection) {
 }
 
 function projectPortable(records, hasHeader, contract) {
-  const source = renderRecords(records, { hasHeader, trimticks: portableTrimticks(records) });
-  const compiled = readSource(source, inputError);
+  const trimticks = portableTrimticks(records);
+  let source = renderRecords(records, { hasHeader, trimticks });
+  let compiled;
+  try {
+    compiled = readSource(source, inputError);
+  } catch (error) {
+    if (error.cause?.code === 'SELF_REFERENCE') throw diagnosticError(outputError, error.cause);
+    if (error.cause?.code !== 'FORWARD_REFERENCE') throw error;
+    source = renderRecords(records, { hasHeader, trimticks, repairReferenceOrder: true });
+    compiled = readSource(source, outputError);
+  }
   assertRecords(records, compiled.records, inputError);
   return projectSource(source, contract, compiled);
 }

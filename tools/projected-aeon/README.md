@@ -56,6 +56,13 @@ values for header fields that previously contained references. Complete AES
 and Telex document projections continue to carry header records separately
 from body records.
 
+Complete portable records can place a reference before its target. When this
+prevents source reconstruction, the projector visits sibling bindings in input
+order and emits their prerequisites first. Already valid source order is
+retained before applying the requested projection options. Sequence positions
+are fixed. A cycle or a sequence that requires an impossible source order
+returns `PROJECT_UNREPRESENTABLE`.
+
 ## Draft v1 contract
 
 | Option | Default | Behavior |

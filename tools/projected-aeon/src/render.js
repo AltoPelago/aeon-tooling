@@ -2,6 +2,7 @@ import { formatDatatypeDescriptor } from '@altopelago/aeon-aes';
 import { tokenize } from '@altopelago/aeon-lexer';
 import { applyTrimticks } from '@altopelago/aeon-parser';
 import { ProjectionError } from './contract.js';
+import { orderBodyReferences } from './reference-order.js';
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const member = String.raw`(?:[A-Za-z_][A-Za-z0-9_]*|\["(?:[^"\\]|\\.)*"\])`;
@@ -20,20 +21,25 @@ export function recordKey(record) {
 
 function splitPath(path) {
   let last;
-  for (const match of path.matchAll(pathSegment)) last = match;
+  let depth = 0;
+  for (const match of path.matchAll(pathSegment)) {
+    last = match;
+    depth += 1;
+  }
   if (!last || last.index + last[0].length !== path.length) {
     throw renderError(path, 'Invalid AEON path');
   }
   const [, prefix, key, index] = last;
   return {
     parent: path.slice(0, last.index),
+    depth,
     position: index === undefined ? undefined : Number(index),
     attribute: prefix === '.@.',
     key: key?.startsWith('[') ? JSON.parse(key.slice(1, -1)) : key,
   };
 }
 
-export function renderRecords(records, { hasHeader, trimticks }) {
+export function renderRecords(records, { hasHeader, trimticks, repairReferenceOrder = false }) {
   const header = [];
   const body = [];
   const nodes = new Map(records.map(record => [
@@ -42,18 +48,17 @@ export function renderRecords(records, { hasHeader, trimticks }) {
   for (const node of nodes.values()) {
     const { record, parent, position, attribute } = node;
     if (parent === '$') {
-      if (record.header === undefined) body.push(node);
-      else {
-        node.key = node.key.slice('aeon:'.length);
-        header.push(node);
-      }
+      node.siblings = record.header === undefined ? body : header;
+      if (record.header !== undefined) node.key = node.key.slice('aeon:'.length);
+      node.siblings.push(node);
       continue;
     }
     const parentKey = (record.header === undefined ? 'body:' : 'header:') + parent;
     const owner = nodes.get(parentKey);
     if (!owner) throw renderError(recordPath(record), 'Missing parent record');
-    if (attribute) owner.attributes.push(node);
-    else if (position === undefined) owner.children.push(node);
+    node.owner = owner;
+    node.siblings = attribute ? owner.attributes : owner.children;
+    if (position === undefined) node.siblings.push(node);
     else {
       if (!Number.isSafeInteger(position) || position >= records.length || owner.children[position] !== undefined) {
         throw renderError(recordPath(record), 'Invalid sequence index');
@@ -61,6 +66,8 @@ export function renderRecords(records, { hasHeader, trimticks }) {
       owner.children[position] = node;
     }
   }
+
+  if (repairReferenceOrder) orderBodyReferences(nodes);
 
   const output = [];
   if (hasHeader) output.push('aeon:header = ' + object(header, 0));
