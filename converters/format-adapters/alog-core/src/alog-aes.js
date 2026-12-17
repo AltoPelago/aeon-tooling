@@ -1,11 +1,11 @@
 import { adapterProvenance } from '../../adapter-provenance.js';
+import { utf8ByteLength } from '../../utf8.js';
 
 export const DEFAULT_ALOG_AES_LIMITS = Object.freeze({
   maxInputBytes: 16_777_216, maxLineBytes: 1_048_576,
   maxRecords: 65_536, maxFields: 65_536, maxEvents: 100_000, maxBatchEvents: 256,
 });
 const ROOT = '$.[""]';
-const utf8 = new TextEncoder();
 const SCALARS = new Set(['StringLiteral', 'NumberLiteral', 'BooleanLiteral', 'NullLiteral',
   'SymbolicLiteral', 'ToggleLiteral', 'HexLiteral', 'RadixLiteral', 'EncodingLiteral',
   'SeparatorLiteral', 'DateLiteral', 'TimeLiteral', 'DateTimeLiteral', 'WTCDateTimeLiteral',
@@ -26,6 +26,11 @@ class Parser {
   }
   fail(code, message) { throw new AlogAesError(code, message, this.line); }
   check(key, value) { if (value > this.limits[key]) this.fail('ALOG_LIMIT_EXCEEDED', `${key} exceeded`); }
+  checkLine(bytes) {
+    if (bytes > this.limits.maxLineBytes) {
+      throw new AlogAesError('ALOG_LIMIT_EXCEEDED', 'maxLineBytes exceeded', this.line + 1);
+    }
+  }
   start() {
     if (this.started) return [];
     this.started = true;
@@ -33,7 +38,6 @@ class Parser {
   }
   parseLine(raw) {
     this.line++;
-    this.check('maxLineBytes', utf8.encode(raw).byteLength);
     if (this.line === 1) raw = raw.replace(/^\uFEFF/, '');
     let clean = '', quote = null;
     for (let i = 0; i < raw.length; i++) {
@@ -102,11 +106,20 @@ function decode(input) {
 }
 export function parseAlog(input, compileToTelex, options = {}) {
   const parser = new Parser(compileToTelex, options), text = decode(input);
-  parser.check('maxInputBytes', utf8.encode(text).byteLength);
+  parser.check('maxInputBytes', text.length);
+  parser.check('maxInputBytes', utf8ByteLength(text));
   const out = [];
   // CRLF is one boundary. Lone CR is deliberately rejected in v1.
   if (/\r(?!\n)/u.test(text)) parser.fail('ALOG_NEWLINE', 'Use LF or CRLF');
-  for (const line of text.split(/\r?\n/u)) out.push(...parser.parseLine(line));
+  let start = 0;
+  while (start <= text.length) {
+    const newline = text.indexOf('\n', start);
+    const end = newline === -1 ? text.length : newline - Number(text[newline - 1] === '\r');
+    parser.checkLine(utf8ByteLength(text, start, end));
+    out.push(...parser.parseLine(text.slice(start, end)));
+    if (newline === -1) break;
+    start = newline + 1;
+  }
   out.push(...parser.finish()); return out;
 }
 export function parseAlogDocument(input, compileToTelex, options) {
@@ -119,7 +132,7 @@ export function parseAlogDocument(input, compileToTelex, options) {
  */
 export async function* parseAlogStream(chunks, compileToTelex, options = {}) {
   const parser = new Parser(compileToTelex, options), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  let pending = '', bytes = 0;
+  let pending = '', bytes = 0, pendingBytes = 0, pendingCR = false;
   function* batches(events) {
     for (let i = 0; i < events.length; i += parser.limits.maxBatchEvents) yield events.slice(i, i + parser.limits.maxBatchEvents);
   }
@@ -130,17 +143,25 @@ export async function* parseAlogStream(chunks, compileToTelex, options = {}) {
     try { text = decoder.decode(chunk, { stream: true }); }
     catch { parser.fail('ALOG_INVALID_UTF8', 'Invalid UTF-8'); }
     let start = 0;
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] !== '\n') continue;
-      let line = pending + text.slice(start, i);
-      if (line.endsWith('\r')) line = line.slice(0, -1);
+    let newline;
+    while ((newline = text.indexOf('\n', start)) !== -1) {
+      const crlf = start === newline ? pendingCR : text[newline - 1] === '\r';
+      parser.checkLine(pendingBytes + utf8ByteLength(text, start, newline) - Number(crlf));
+      let line = pending + text.slice(start, newline);
+      if (crlf) line = line.slice(0, -1);
       if (line.includes('\r')) parser.fail('ALOG_NEWLINE', 'Use LF or CRLF');
-      pending = ''; start = i + 1;
+      pending = ''; pendingBytes = 0; pendingCR = false;
+      start = newline + 1;
       yield* batches(parser.parseLine(line));
     }
-    pending += text.slice(start); parser.check('maxLineBytes', utf8.encode(pending.endsWith('\r') ? pending.slice(0, -1) : pending).byteLength);
+    if (start < text.length) {
+      pendingBytes += utf8ByteLength(text, start);
+      pendingCR = text.endsWith('\r');
+      parser.checkLine(pendingBytes - Number(pendingCR));
+      pending += text.slice(start);
+    }
   }
-  try { pending += decoder.decode(); } catch { parser.fail('ALOG_INVALID_UTF8', 'Incomplete UTF-8'); }
+  try { decoder.decode(); } catch { parser.fail('ALOG_INVALID_UTF8', 'Incomplete UTF-8'); }
   if (pending.includes('\r')) parser.fail('ALOG_NEWLINE', 'Use LF or CRLF');
   if (pending) yield* batches(parser.parseLine(pending));
   yield* batches(parser.finish());

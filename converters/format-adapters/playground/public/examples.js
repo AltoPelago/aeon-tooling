@@ -213,7 +213,11 @@ count = 42
   [2, "Bob", false, 2002-01-01]
 ]
 `, 'ALOG can retain its native AEON scalar families, including the date in the second record.'),
-    example('aeon-alog-loss', 'Annotated scalar fields', 'aeon', 'alog', '"" = [[:int = 42, :string = "Bob", true]]\n', 'ALOG v1 excludes explicit scalar datatype annotations.', compare(2, 'The annotated number becomes "42" and the annotated string keeps "Bob"; true remains a boolean.')),
+    example('aeon-alog-loss', 'Annotated scalar fields', 'aeon', 'alog', `aeon:header = {
+  provenance = { source = |ALOG|, mapping = |root| }
+}
+"" = [[:int = 42, :string = "Bob", true]]
+`, 'ALOG v1 excludes explicit scalar datatype annotations.', compare(2, 'The annotated number becomes "42" and the annotated string keeps "Bob"; true remains a boolean.')),
     example('alog-yaml-loss', 'A log date exported to YAML', 'alog', 'yaml', '&LOG v1\n2, "Bob", false, 2002-01-01\n', 'Compare the same dated record in lossless and lossy mode with YAML output.', compare(1, 'The final field becomes "2002-01-01". The other fields retain their kinds.')),
   ],
   aeon: [

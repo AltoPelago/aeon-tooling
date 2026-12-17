@@ -35,3 +35,23 @@ test('declares YAML version in the AEON header', () => {
   assert.match(yamlToAeon('42'), /^"" = 42$/m);
   assert.doesNotMatch(yamlToAeon('42', { sourceMetadata: false }), /provenance/);
 });
+
+test('zero event budget permits an empty native map and rejects a root binding', () => {
+  for (const sourceMetadata of [true, false]) {
+    const options = { sourceMetadata, limits: { maxEvents: 0 } };
+    assert.deepEqual(yamlToAes('{}', options), []);
+    assert.throws(() => yamlToAes('{}', { ...options, mapping: 'root' }), { code: 'YAML_LIMIT_EXCEEDED' });
+    for (const input of ['[]', '', 'a: 1', '- "😀"']) {
+      assert.throws(() => yamlToAes(input, options), { code: 'YAML_LIMIT_EXCEEDED' });
+    }
+  }
+});
+
+test('limits count UTF-8 bytes and syntax errors retain their location', () => {
+  assert.equal(yamlToAes('"😀"', { limits: { maxInputBytes: 6 } })[0].value, '😀');
+  assert.throws(() => yamlToAes('"😀"', { limits: { maxInputBytes: 5 } }), { code: 'YAML_LIMIT_EXCEEDED' });
+  for (const newline of ['\n', '\r\n']) {
+    assert.throws(() => yamlToAes(['a: 1', '', 'b: [x'].join(newline)),
+      { code: 'YAML_PARSE', line: 3, column: 6 });
+  }
+});

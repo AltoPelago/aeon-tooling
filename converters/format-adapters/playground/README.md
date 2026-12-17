@@ -157,8 +157,13 @@ playground export policies; the forward adapter library APIs are unchanged.
 
 - Native AEON bindings export as an object, including an empty-string member.
   A header with `mapping = |root|` uses a single empty-key binding for the
-  imported root. AEON without import provenance still supports the legacy
-  convention of unwrapping a sole empty-key binding.
+  imported root. For JSON, YAML, TOML or ALOG export, a sole empty-key binding
+  without recognized provenance is ambiguous. Lossless export reports
+  `AMBIGUOUS_ROOT_MAPPING`. Supply `mapping: "native"` to keep the member or
+  `mapping: "root"` to unwrap it in the conversion request, or add the
+  corresponding mapping to `aeon:header.provenance` in the editor.
+  Recognized legacy source attributes still identify a wrapped root. Lossy
+  export retains the legacy default of unwrapping an unmarked empty-key binding.
 - The playground keeps recognized adapter provenance on AEON output and omits
   it on export to other formats. It still recognizes provenance attributes
   from older adapter output. Authored body attributes and explicit datatypes

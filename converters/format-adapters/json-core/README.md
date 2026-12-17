@@ -50,7 +50,7 @@ mapping and provenance together.
 ## Third-format adapter principles
 
 - **No coercion:** A date-looking, reference-looking, or hex-looking string remains a `StringLiteral`.
-- **No repair:** Empty or duplicate keys (including keys that collide after escape decoding, such as `"name"` and `"\u006eame"`) are rejected, not renamed or discarded.
+- **No repair:** Empty member names are preserved. Duplicate names after escape decoding, such as `"name"` and `"\u006eame"`, are rejected.
 - **No silent data loss:** Numeric precision must not be silently reduced.
 - **No invented semantics:** JSON properties do not acquire special meaning because of their names (`"@"` does not create an attribute plane, `"aeon:mode"` does not emit a header record).
 - **Exact root value:** An array or scalar keeps its kind at the empty-key binding.

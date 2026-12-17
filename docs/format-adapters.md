@@ -29,8 +29,10 @@ including an authored `source` attribute.
 
 AEON output records the source format, version where defined, and effective
 mapping in `aeon:header.provenance`. Set `sourceMetadata: false` to omit adapter
-provenance. Portable AES and Telex carry body records and have no event at
-`$`. Data paths and events count toward adapter limits.
+provenance. Adapter AES and Telex output carries body records and has no event
+at `$`. Data paths and events count toward adapter limits. Lossless exports of
+a sole empty-key binding need its native or wrapped root mapping when provenance
+is absent.
 
 ## ALOG v1 decisions
 
@@ -42,7 +44,7 @@ text, semantic comments and explicit scalar annotations are rejected.
 `requireHeader: false` is an explicit external-version-context option.
 
 The parser delegates scalar validation and portable projection to AEON Core
-`0.18.1` from the public npm registry. The adapter emits empty wrapper keys
+`0.19.0` from the public npm registry. The adapter emits empty wrapper keys
 directly as portable AES. The broader format adapter integration checks use
 built sibling repositories as described in the setup instructions.
 
@@ -65,10 +67,11 @@ outside this converter implementation.
 ## Experimental YAML profile
 
 `yaml-core` uses the `yaml` v2 document AST with YAML 1.2 Core schema resolution.
-Its wrapper declares `source=|YAML|`, `version="1.2"` and `support="limited"`.
-The support label describes our restricted adapter, not an official YAML level.
-`sourceMetadata: false` omits all three attributes; all otherwise count toward
-configured event, key, string and path limits. It accepts
+AEON output records `source = |YAML|`, `version = "1.2"` and the effective
+mapping in `aeon:header.provenance`. Set `sourceMetadata: false` to omit that
+entry. Provenance uses no body event, key, string or path budget. An empty-key
+root wrapper is a body binding, and generated tag annotations count toward the
+event limit. The adapter accepts
 one document containing mappings with string keys, sequences and ordinary scalars,
 including block text and any root kind. Empty documents map to null. Quoted values
 stay strings; `yes` and date-shaped text stay strings. Integer and decimal lexemes

@@ -65,6 +65,23 @@ test('line byte boundary is independent of compiler framing and CRLF chunk split
   for await (const batch of alogToAesStream([Buffer.from('&LOG v1\r\n"12345678"\r'), Buffer.from('\n')], options)) out.push(...batch);
   assert.deepEqual(out, expected);
 });
+
+test('over-limit UTF-8 line fails before reading the next chunk', async () => {
+  let read = 0;
+  async function* chunks() {
+    for (const chunk of ['&LOG v1\r\n', '"😀', '😀', '"\r\n']) {
+      read++;
+      yield Buffer.from(chunk);
+    }
+  }
+  const options = { limits: { maxLineBytes: 8 } };
+  const stream = alogToAesStream(chunks(), options);
+  assert.equal((await stream.next()).value.length, 1);
+  const error = { code: 'ALOG_LIMIT_EXCEEDED', line: 2 };
+  await assert.rejects(stream.next(), error);
+  assert.equal(read, 3);
+  assert.throws(() => alogToAes('&LOG v1\r\n"😀😀"\r\n', options), error);
+});
 test('cancellation closes the producer without reading the next chunk', async () => {
   let read = 0, closed = false;
   async function* chunks() {

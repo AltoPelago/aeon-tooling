@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { createConverter, loadCompiler } from '../playground/convert.mjs';
 import { createPlaygroundServer } from '../playground/server.mjs';
 import { sampleFor } from '../playground/public/examples.js';
+import { jsonToAeon } from '../json-core/src/index.js';
+import { tomlToAeon } from '../toml-core/src/index.js';
+import { yamlToAeon } from '../yaml-core/src/index.js';
 let core;
 try {core = await loadCompiler();} catch {}
 const convert = core ? createConverter(core) : null;
@@ -130,8 +133,33 @@ test('playground: YAML header provenance exports cleanly without discarding body
     aeon.replace('name = "Alice"', 'name@{source = |YAML|} = "Alice"'),
     wrapped.replace('"" = 42', '""@{source = |YAML|} = 42'),
   ]) {
-    assert.throws(() => convert({from:'aeon', to:'json', source}), /Attribute/);
+    assert.throws(() => convert({from:'aeon', to:'json', source,
+      ...(source.startsWith('""') ? {mapping:'root'} : {})}), /Attribute/);
   }
+});
+
+test('playground: lossless export preserves an empty member with or without provenance', options, () => {
+  for (const [format, input, importAeon] of [
+    ['json', '{"":1}', jsonToAeon],
+    ['yaml', '"": 1', yamlToAeon],
+    ['toml', '"" = 1', tomlToAeon],
+  ]) {
+    for (const inputMapping of ['native', 'root']) {
+      const withProvenance = importAeon(input, {mapping: inputMapping});
+      const withoutProvenance = importAeon(input, {mapping: inputMapping, sourceMetadata: false});
+      const request = {from:'aeon', to:format};
+      const exported = convert({...request, source:withProvenance}).output;
+      assert.equal(importAeon(exported, {mapping:inputMapping}), withProvenance);
+      assert.throws(() => convert({...request, source:withoutProvenance}), {code:'AMBIGUOUS_ROOT_MAPPING'});
+      assert.equal(convert({...request, source:withoutProvenance, mapping:inputMapping}).output, exported);
+      assert.throws(() => convert({...request, source:withProvenance,
+        mapping:inputMapping === 'native' ? 'root' : 'native'}), /conflicts with header provenance/);
+    }
+  }
+  const source = '"" = [1]';
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source, mapping:'root'}).output), [1]);
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source:'""@{source=|JSON|} = [1]'}).output), [1]);
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source, mode:'lossy'}).output), [1]);
 });
 
 test('playground: XML CDATA boundaries and whitespace survive XML -> AEON -> XML', options, () => {
@@ -424,7 +452,7 @@ test('playground: only recognized TOML version provenance is removed', options, 
   const source='""@{source=|TOML|,version="1.0"}={version="user data"}';
   assert.deepEqual(JSON.parse(convert({from:'aeon',to:'json',source}).output),{version:'user data'});
   for(const source of ['""@{source=|TOML|,version="1.1"}={n=1}','""@{version="1.0"}={n=1}']) {
-    assert.throws(()=>convert({from:'aeon',to:'json',source}),/Attribute/);
+    assert.throws(()=>convert({from:'aeon',to:'json',source,mapping:'root'}),/Attribute/);
   }
 });
 

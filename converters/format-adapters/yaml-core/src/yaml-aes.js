@@ -1,6 +1,7 @@
-import { parseDocument, isAlias, isMap, isSeq, isScalar, LineCounter } from 'yaml';
+import { parseDocument, isAlias, isMap, isSeq, isScalar } from 'yaml';
 import { jsonToDocument, DEFAULT_JSON_AES_LIMITS } from '../../json-core/src/json-aes.js';
 import { adapterProvenance } from '../../adapter-provenance.js';
+import { utf8ByteLength } from '../../utf8.js';
 
 export class YamlAesError extends Error {
   constructor(code, message, location) {
@@ -14,6 +15,18 @@ export class YamlAesError extends Error {
   }
 }
 const fail = (code, message) => { throw new YamlAesError(code, message); };
+
+function syntaxLocation(text, offset) {
+  let line = 1;
+  let start = 0;
+  for (let i = 0; i < offset; i++) {
+    if (text[i] === '\n') {
+      line++;
+      start = i + 1;
+    }
+  }
+  return { line, col: offset - start + 1 };
+}
 /**
  * Convert YAML to portable AES plus span-free, path-targeted annotation descriptors.
  * Unknown custom scalar tags are retained as yaml.tag(...) comments, never types.
@@ -35,13 +48,14 @@ export function yamlToAesWithAnnotations(input, options = {}) {
     catch { fail('YAML_INVALID_UTF8', 'Invalid UTF-8'); }
   } else throw new TypeError('YAML input must be text or UTF-8 bytes');
   const limits = { ...DEFAULT_JSON_AES_LIMITS, ...options.limits };
-  if (new TextEncoder().encode(text).byteLength > limits.maxInputBytes) fail('YAML_LIMIT_EXCEEDED', 'maxInputBytes exceeded');
-  const lineCounter = new LineCounter();
+  if (text.length > limits.maxInputBytes || utf8ByteLength(text) > limits.maxInputBytes) {
+    fail('YAML_LIMIT_EXCEEDED', 'maxInputBytes exceeded');
+  }
   const doc = parseDocument(text, { version: '1.2', schema: 'core', intAsBigInt: true,
-    strict: true, uniqueKeys: true, resolveKnownTags: false, prettyErrors: false, lineCounter });
+    strict: true, uniqueKeys: true, resolveKnownTags: false, prettyErrors: false });
   if (doc.errors.length) {
     const { message, pos } = doc.errors[0];
-    throw new YamlAesError('YAML_PARSE', message, lineCounter.linePos(pos[0]));
+    throw new YamlAesError('YAML_PARSE', message, syntaxLocation(text, pos[0]));
   }
   if (doc.directives.yaml.version !== '1.2') fail('YAML_VERSION', 'Only YAML 1.2 is supported');
   function value(node, depth, path) {
@@ -97,6 +111,9 @@ export function yamlToAesWithAnnotations(input, options = {}) {
   }
   // Existing JSON parser provides Unicode, numeric and portable path validation.
   const root = options.mapping !== 'root' && isMap(doc.contents) ? '$' : '$.[""]';
+  if (limits.maxEvents === 0 && (root !== '$' || doc.contents.items.length > 0)) {
+    fail('YAML_LIMIT_EXCEEDED', 'maxEvents exceeded');
+  }
   const json = value(doc.contents, 0, root);
   if (limits.maxEvents < annotations.length) fail('YAML_LIMIT_EXCEEDED', 'maxEvents exceeded');
   const { records, mapping } = jsonToDocument(json, { ...options, sourceMetadata: false,

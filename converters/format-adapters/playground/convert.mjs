@@ -361,9 +361,13 @@ export function createConverter(core) {
     const resolution = core.resolveAeonRadixBaseFromComponents(node.datatype, node.clarifiers);
     return resolution.kind === 'base' ? resolution.base : undefined;
   };
-  return function convert({from, to, source, mode = 'lossless'}) {
+  return function convert({from, to, source, mode = 'lossless', mapping}) {
     if (!formats.includes(from) || !formats.includes(to) || typeof source !== 'string') throw new ConversionError('Choose valid input and output formats.', undefined, 'INVALID_REQUEST');
     if (!['lossless', 'lossy'].includes(mode)) throw new ConversionError('Choose lossless or lossy mode.', undefined, 'INVALID_REQUEST');
+    if (mapping !== undefined && (from !== 'aeon' || to === 'aeon' || to === 'xml'
+      || !['native', 'root'].includes(mapping))) {
+      throw new ConversionError('Choose native or root mapping for AEON export to JSON, YAML, TOML or ALOG.', undefined, 'INVALID_REQUEST');
+    }
     let records;
     let annotations = [];
     let provenance;
@@ -401,14 +405,26 @@ export function createConverter(core) {
     let root = document;
     const notes = [];
     const hasWrappedRoot = document.members.size === 1 && document.members.has('');
-    if (provenance?.mapping === 'root' && !hasWrappedRoot) {
-      reject(document, 'Root mapping provenance requires a single empty-key binding.');
+    if (mapping && provenance && mapping !== provenance.mapping) {
+      reject(document, 'Requested mapping conflicts with header provenance.');
+    }
+    const rootMapping = provenance?.mapping ?? mapping;
+    if (rootMapping === 'root' && !hasWrappedRoot) {
+      reject(document, 'Root mapping requires a single empty-key binding.');
     }
     if (provenance) notes.push('Header provenance is omitted from the exported document.');
-    if (to !== 'xml' && hasWrappedRoot && provenance?.mapping !== 'native') {
+    if (to !== 'xml' && hasWrappedRoot && rootMapping !== 'native') {
       root = document.members.get('');
       const legacySource = provenance ? undefined : root.attrs.get('source');
-      if (legacySource?.kind === 'SymbolicLiteral' && ['JSON', 'XML', 'TOML', 'YAML', 'ALOG'].includes(legacySource.value) && !legacySource.attrs.size && !legacySource.datatype) {
+      const legacyWrapper = legacySource?.kind === 'SymbolicLiteral'
+        && ['JSON', 'XML', 'TOML', 'YAML', 'ALOG'].includes(legacySource.value)
+        && !legacySource.attrs.size && !legacySource.datatype;
+      if (mode === 'lossless' && rootMapping === undefined && !legacyWrapper) {
+        throw new ConversionError(
+          'A single empty-key binding can represent a member or a wrapped root. Specify native or root mapping.',
+          root.path, 'AMBIGUOUS_ROOT_MAPPING');
+      }
+      if (legacyWrapper) {
         if (legacySource.value === 'YAML') {
           for (const [key, expected] of [['support', 'limited'], ['version', '1.2']]) {
             const attribute = root.attrs.get(key);

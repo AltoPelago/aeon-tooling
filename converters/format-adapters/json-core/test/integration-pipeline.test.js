@@ -134,8 +134,10 @@ const CATALOG_SCHEMA = {
       constraints: { required: true, type: 'ListNode', min_children: 1 },
     },
     {
+      // The parent rule requires a nonempty list. Validate every matched item;
+      // AEOS required selectors need a fixed suffix after the wildcard.
       selector: '$.catalog.orders.*.tags.*',
-      constraints: { required: true, type: 'StringLiteral' },
+      constraints: { type: 'StringLiteral' },
     },
   ],
 };

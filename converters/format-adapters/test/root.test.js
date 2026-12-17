@@ -29,7 +29,8 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
     assert.match(source, /^aeon:header = \{/);
     assert.ok(source.includes('  provenance = {\n    mapping = |' + mapping + '|\n    source = |' + format + '|'));
     if (version) assert.ok(source.includes('    version = "' + version + '"'));
-    assert.doesNotMatch(toAeon(input, { sourceMetadata: false }), /provenance = /);
+    const withoutProvenance = toAeon(input, { sourceMetadata: false, sortKeys: false });
+    assert.doesNotMatch(withoutProvenance, /provenance = /);
     assert.doesNotMatch(toAeon(input, { includeHeader: false }), /provenance = /);
     if (core) {
       const result = core.compileToTelex(source);
@@ -38,6 +39,17 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
       assert.deepEqual(Object.fromEntries(provenance.bindings.map(binding => [binding.key, binding.value.value])),
         { mapping, source: format, ...(version && { version }) });
       assert.equal(result.telex, toTelex(input));
+      for (const [enabled, rendered] of [[true, source], [false, withoutProvenance]]) {
+        const body = core.compileToTelex(rendered);
+        const document = core.compileToTelex(rendered, { includeHeaders: true });
+        assert.deepEqual(body.compile.errors, []);
+        assert.deepEqual(document.compile.errors, []);
+        assert.equal(body.telex, result.telex);
+        assert.deepEqual(document.records.filter(record => 'path' in record), body.records);
+        assert.equal(document.records.some(record => record.header === '$.["aeon:provenance"]'), enabled);
+        assert.equal(document.compile.events.some(event =>
+          event.sourcePlane === 'header' && event.normalizedPath === '$.<"aeon">.provenance.mapping'), enabled);
+      }
     }
   });
 }
