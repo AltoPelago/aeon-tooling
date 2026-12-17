@@ -85,7 +85,15 @@ function projectPortable(records, hasHeader, contract) {
     if (error.cause?.code === 'SELF_REFERENCE') throw diagnosticError(outputError, error.cause);
     if (error.cause?.code !== 'FORWARD_REFERENCE') throw error;
     source = renderRecords(records, { hasHeader, trimticks, repairReferenceOrder: true });
-    compiled = readSource(source, outputError);
+    try {
+      compiled = readSource(source, inputError);
+    } catch (retryError) {
+      const code = retryError.cause?.code;
+      if (code === 'FORWARD_REFERENCE' || code === 'SELF_REFERENCE') {
+        throw diagnosticError(outputError, retryError.cause);
+      }
+      throw retryError;
+    }
   }
   assertRecords(records, compiled.records, inputError);
   return projectSource(source, contract, compiled);

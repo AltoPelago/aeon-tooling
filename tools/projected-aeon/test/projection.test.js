@@ -338,6 +338,23 @@ test('reorders attribute siblings and keeps colliding header and body records di
     error.code === 'PROJECT_INVALID_INPUT' && error.cause.code === 'AES_MISSING_REFERENCE_TARGET');
 });
 
+test('preserves unrelated Core input diagnostics when repairing reference order', () => {
+  const { records: [mode, target, reference] } = portable('aeon:mode = "strict"\nz:number = 2\na:number = ~z');
+  const untyped = { path: '$.bad', kind: 'NumberLiteral', value: '7' };
+  const options = { projection: AEON_DOCUMENT_PROJECTION };
+  const invalid = error => {
+    assert.equal(error.code, 'PROJECT_INVALID_INPUT');
+    assert.equal(error.cause.code, 'UNTYPED_VALUE_IN_STRICT_MODE');
+    assert.equal(error.path, '$.bad');
+    return true;
+  };
+  for (const bodyOrder of [[target, reference], [reference, target]]) {
+    const records = [mode, ...bodyOrder, untyped];
+    assert.throws(() => projectAes(records), invalid);
+    assert.throws(() => projectTelex(encodeTelex(records, options)), invalid);
+  }
+});
+
 test('rejects portable reference cycles and forward targets in a fixed list', () => {
   const pointer = (path, value) => ({ path, kind: 'PointerReference', value });
   const number = path => ({ path, kind: 'NumberLiteral', value: '1' });
