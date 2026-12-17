@@ -1,0 +1,12 @@
+{
+  "name": "aeon-tooling-compatibility",
+  "private": true,
+  "dependencies": {
+    "@altopelago/aeon-aes": "0.19.0",
+    "@altopelago/aeon-canonical": "0.19.0",
+    "@altopelago/aeon-core": "0.19.0",
+    "@altopelago/aeon-finalize": "0.19.0",
+    "@altopelago/aeon-sdk": "0.19.0",
+    "@altopelago/aeos-core": "0.19.0"
+  }
+}

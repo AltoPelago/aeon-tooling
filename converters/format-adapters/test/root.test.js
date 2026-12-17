@@ -56,6 +56,31 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
   });
 }
 
+test('JSON provenance on and off preserves an authored body key and exact Telex', {
+  skip: !core && 'Built sibling AEON Core unavailable',
+}, () => {
+  const input = '{"aeon:provenance":"authored","label":"café"}';
+  const path = '$.["aeon:provenance"]';
+  const expected = [
+    { path, kind: 'StringLiteral', value: 'authored' },
+    { path: '$.label', kind: 'StringLiteral', value: 'café' },
+  ];
+  const expectedTelex = core.encodeTelex(expected);
+
+  for (const sourceMetadata of [true, false]) {
+    const source = jsonToAeon(input, { sourceMetadata, sortKeys: false });
+    const body = core.compileToTelex(source);
+    const document = core.compileToTelex(source, { includeHeaders: true });
+    assert.deepEqual(body.compile.errors, []);
+    assert.deepEqual(document.compile.errors, []);
+    assert.deepEqual(body.records, expected);
+    assert.equal(body.telex, expectedTelex);
+    assert.equal(jsonToTelex(input, { sourceMetadata }), expectedTelex);
+    assert.deepEqual(document.records.filter(record => 'path' in record), expected);
+    assert.equal(document.records.some(record => record.header === path), sourceMetadata);
+  }
+});
+
 test('empty names stay unique, with or without a root wrapper', () => {
   const converters = [
     [jsonToAes, '{"":{"":1}}'],

@@ -1,0 +1,51 @@
+name: AEON compatibility
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: AEON 0.19.0 compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out Tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: aeon-tooling
+          persist-credentials: false
+      - name: Check out SANSA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AltoPelago/sansa
+          ref: 61e906453b65b101d0aefde79f973156bdacbc43
+          path: sansa
+          persist-credentials: false
+      - name: Check out the AES reference codec
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AltoPelago/aes
+          ref: 7dfd9c859d8a09834d0a7e82d04f1e463c515565
+          path: aes
+          persist-credentials: false
+      - name: Check out the adapter CTS inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aeonite-org/aeonite-cts
+          ref: 565aa041a315f8778b0c90a2ffa5095a2baabcd2
+          path: aeonite-cts
+          persist-credentials: false
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - name: Test Projected AEON and format adapter compatibility
+        run: bash aeon-tooling/scripts/ci/aeon-compatibility/run.sh
