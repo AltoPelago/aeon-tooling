@@ -41,5 +41,6 @@ reporter=$(node --input-type=module -e '
 ' "$runner_dir/strict-tap.mjs")
 export NODE_OPTIONS="--test-reporter=$reporter"
 
+node --test "$runner_dir/strict-tap.test.mjs"
 npm --prefix "$tooling" run test:projected-aeon
 npm --prefix "$tooling" run test:adapters
