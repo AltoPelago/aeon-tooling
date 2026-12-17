@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  AEON_DOCUMENT_PROJECTION, DEFAULT_TELEX_LIMITS, encodeTelex, PARTIAL_AES_PROFILE,
+  AEON_DOCUMENT_PROJECTION, COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, encodeTelex, parseTelex, PARTIAL_AES_PROFILE,
 } from '@altopelago/aeon-aes';
 import { canonicalize } from '@altopelago/aeon-canonical';
 import { compileToTelex } from '@altopelago/aeon-core';
@@ -264,6 +264,123 @@ test('rejects source references that cross or bypass the header boundary', () =>
         assert.equal(error.cause.code, code);
         return true;
       });
+    }
+  }
+});
+
+test('projects ASP Telex with a target that sorts after its references', () => {
+  // Captured from ASP #4's strict portable reader after reopening the database.
+  const telex = `telex.aes=1
+profile=aes.complete.v1
+
+path=$.a
+kind=CloneReference
+value=$.z
+
+path=$.b
+kind=PointerReference
+value=$.z
+
+path=$.z
+kind=NumberLiteral
+value=2
+`;
+  const { records } = parseTelex(telex);
+  const copy = structuredClone(records);
+  for (const options of [{}, { ordered: true, minimised: true }, { target_mode: 'strict' }]) {
+    const expected = projectAeon('z = 2\na = ~z\nb = ~>z', options);
+    assert.equal(projectTelex(telex, options), expected);
+    assert.equal(projectAes(records, options), expected);
+  }
+  assert.deepEqual(records, copy);
+  assert.equal(encodeTelex(records, { profile: COMPLETE_AES_PROFILE }), telex);
+});
+
+test('reorders movable sibling subtrees without changing fixed list positions', () => {
+  const records = [
+    { path: '$.record', kind: 'ObjectNode' },
+    { path: '$.record.a', kind: 'PointerReference', value: '$.record.z[0].["unit price"]' },
+    { path: '$.record.keep', kind: 'NumberLiteral', value: '7' },
+    { path: '$.record.z', kind: 'ListNode' },
+    { path: '$.record.z[0]', kind: 'ObjectNode' },
+    { path: '$.record.z[0].["unit price"]', kind: 'NumberLiteral', value: '4' },
+    { path: '$.record.z[1]', kind: 'CloneReference', value: '$.record.z[0].["unit price"]' },
+  ];
+  const options = { minimised: true };
+  const projected = projectTelex(encodeTelex(records), options);
+  assert.equal(projected, projectAes(records, options));
+  assert.deepEqual(body(projected).map(({ path }) => path), [
+    '$.record', '$.record.z', '$.record.z[0]', '$.record.z[0].["unit price"]',
+    '$.record.z[1]', '$.record.a', '$.record.keep',
+  ]);
+  assert.deepEqual(new Map(body(projected).map(row => [row.path, row])),
+    new Map(records.map(row => [row.path, row])));
+});
+
+test('reorders attribute siblings and keeps colliding header and body records distinct', () => {
+  const collision = '$.["aeon:version"]';
+  const records = [
+    { header: collision, kind: 'NumberLiteral', value: '2' },
+    { path: '$.owner', kind: 'NumberLiteral', value: '1' },
+    { path: '$.owner.@.first', kind: 'PointerReference', value: '$.owner.@.last' },
+    { path: '$.owner.@.last', kind: 'CloneReference', value: collision },
+    { path: collision, kind: 'NumberLiteral', value: '4' },
+  ];
+  const telex = encodeTelex(records, { projection: AEON_DOCUMENT_PROJECTION });
+  const options = { minimised: true };
+  const projected = projectTelex(telex, options);
+  assert.equal(projected, projectAes(records, options));
+  assert.deepEqual(portable(projected).records, [
+    records[0], records[4], records[1], records[3], records[2],
+  ]);
+  const absentBodyTarget = records.slice(0, -1);
+  assert.throws(() => projectAes(absentBodyTarget), error =>
+    error.code === 'PROJECT_INVALID_INPUT' && error.cause.code === 'AES_MISSING_REFERENCE_TARGET');
+});
+
+test('preserves unrelated Core input diagnostics when repairing reference order', () => {
+  const { records: [mode, target, reference] } = portable('aeon:mode = "strict"\nz:number = 2\na:number = ~z');
+  const untyped = { path: '$.bad', kind: 'NumberLiteral', value: '7' };
+  const options = { projection: AEON_DOCUMENT_PROJECTION };
+  const invalid = error => {
+    assert.equal(error.code, 'PROJECT_INVALID_INPUT');
+    assert.equal(error.cause.code, 'UNTYPED_VALUE_IN_STRICT_MODE');
+    assert.equal(error.path, '$.bad');
+    return true;
+  };
+  for (const bodyOrder of [[target, reference], [reference, target]]) {
+    const records = [mode, ...bodyOrder, untyped];
+    assert.throws(() => projectAes(records), invalid);
+    assert.throws(() => projectTelex(encodeTelex(records, options)), invalid);
+  }
+});
+
+test('rejects portable reference cycles and forward targets in a fixed list', () => {
+  const pointer = (path, value) => ({ path, kind: 'PointerReference', value });
+  const number = path => ({ path, kind: 'NumberLiteral', value: '1' });
+  const fixtures = [
+    [pointer('$.a', '$.z'), pointer('$.z', '$.a')],
+    [pointer('$.a', '$.a')],
+    [
+      { path: '$.items', kind: 'ListNode' },
+      pointer('$.items[0]', '$.items[1]'),
+      number('$.items[1]'),
+    ],
+    [
+      { path: '$.a', kind: 'ObjectNode' },
+      number('$.a.y'),
+      pointer('$.a.ref', '$.z.y'),
+      { path: '$.z', kind: 'ObjectNode' },
+      number('$.z.y'),
+      pointer('$.z.ref', '$.a.y'),
+    ],
+  ];
+  for (const records of fixtures) {
+    const telex = encodeTelex(records);
+    assert.deepEqual(parseTelex(telex).records, records);
+    for (const ordered of [false, true]) {
+      assert.throws(() => projectAes(records, { ordered }), diagnostic('PROJECT_UNREPRESENTABLE'));
+      assert.throws(() => projectTelex(telex, { ordered }), diagnostic('PROJECT_UNREPRESENTABLE'));
     }
   }
 });
