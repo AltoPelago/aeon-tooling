@@ -221,6 +221,53 @@ test('portable AES and Telex recompile complete body and document streams', () =
   assert.equal(projectTelex(encodeTelex(bodyOnly)), projectAes(bodyOnly));
 });
 
+test('projects a colliding quoted body key separately from the header', () => {
+  const bodySource = '"aeon:version" = 4\naeon = { version = 7 }\nclone = ~["aeon:version"]';
+  const shorthand = 'aeon:version = 2\n' + bodySource;
+  const structured = 'aeon:header = { version = 2 }\n' + bodySource;
+  const collision = '$.["aeon:version"]';
+  const { records, telex } = portable(structured);
+  assert.equal(telex, portable(shorthand).telex);
+  assert.equal(records.find(record => record.header === collision)?.value, '2');
+  assert.equal(records.find(record => record.path === collision)?.value, '4');
+  const bodyRecords = records.filter(record => record.path !== undefined);
+  for (const options of [{}, { ordered: true, minimised: true, target_mode: 'strict' }]) {
+    const output = projectAeon(structured, options);
+    assert.equal(projectAeon(shorthand, options), output);
+    assert.equal(projectAes(records, options), output);
+    assert.equal(projectTelex(telex, options), output);
+    const projected = portable(output).records;
+    assert.equal(projected.find(record => record.header === collision)?.value, '2');
+    assert.equal(projected.find(record => record.path === collision)?.value, '4');
+    assert.equal(projected.find(record => record.path === '$.aeon.version')?.value, '7');
+    assert.equal(projected.find(record => record.path === '$.clone')?.value, collision);
+    const bodyOutput = projectTelex(encodeTelex(bodyRecords), options);
+    assert.equal(bodyOutput, projectAes(bodyRecords, options));
+    assert.equal(bodyOutput, projectAeon(bodySource, options));
+    assert.equal(portable(bodyOutput).records.find(record => record.path === collision)?.value, '4');
+  }
+});
+
+test('rejects source references that cross or bypass the header boundary', () => {
+  const invalid = [
+    ['aeon:version = 2\nref = ~["aeon:version"]', 'MISSING_REFERENCE_TARGET'],
+    ['aeon:version = 2\nref = ~>["aeon:version"]', 'MISSING_REFERENCE_TARGET'],
+    ['aeon:version = 2\nref = ~aeon.version', 'MISSING_REFERENCE_TARGET'],
+    ['aeon:version = 2\nref = ~["aeon:header"].version', 'MISSING_REFERENCE_TARGET'],
+    ['aeon:header = { version = ~body }\nbody = 4', 'MISSING_REFERENCE_TARGET'],
+    ['aeon:version = 2\nref = ~["aeon:version"]\n"aeon:version" = 4', 'FORWARD_REFERENCE'],
+  ];
+  for (const [source, code] of invalid) {
+    for (const options of [{}, { ordered: true, minimised: true }]) {
+      assert.throws(() => projectAeon(source, options), error => {
+        assert.equal(error.code, 'PROJECT_INVALID_INPUT');
+        assert.equal(error.cause.code, code);
+        return true;
+      });
+    }
+  }
+});
+
 test('portable trimtick claims on references reconstruct the required literal form', () => {
   const { records } = portable('x = >`one\\ntwo`\ny:prose = ~x\n');
   const result = projectAes(records, { minimised: true });
