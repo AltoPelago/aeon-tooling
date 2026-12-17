@@ -155,14 +155,20 @@ playground export policies; the forward adapter library APIs are unchanged.
 
 ## Conversion behavior
 
-- Ordinary AEON bindings export as an object. A sole empty-key binding is treated
-  as an imported document root and unwrapped. Nested empty keys are retained.
-- Recognized adapter `source` provenance on that wrapper is omitted on export,
-  with a diagnostic note. Recognized YAML wrapper provenance also includes
-  `version="1.2"` and `support="limited"`; those are omitted on export together
-  with `source=|YAML|`. TOML also recognizes `version="1.0"` alongside
-  `source=|TOML|`. Unrecognized metadata values are retained and validated. Other attributes or explicit datatypes are rejected
-  when the selected output cannot preserve them in lossless mode.
+- Native AEON bindings export as an object, including an empty-string member.
+  A header with `mapping = |root|` uses a single empty-key binding for the
+  imported root. For JSON, YAML, TOML or ALOG export, a sole empty-key binding
+  without recognized provenance is ambiguous. Lossless export reports
+  `AMBIGUOUS_ROOT_MAPPING`. Supply `mapping: "native"` to keep the member or
+  `mapping: "root"` to unwrap it in the conversion request. In the editor,
+  supply the original format and mapping together in the header, for example
+  `aeon:header = { provenance = { source = |JSON|, mapping = |native| } }`.
+  Recognized legacy source attributes still identify a wrapped root. Lossy
+  export retains the legacy default of unwrapping an unmarked empty-key binding.
+- The playground keeps recognized adapter provenance on AEON output and omits
+  it on export to other formats. It still recognizes provenance attributes
+  from older adapter output. Authored body attributes and explicit datatypes
+  must be representable in the selected output.
 - Diagnostics warn about exact member names reserved by the standard JSON/node
   materializers (`@`, `$`, `$node`, `$children`, `__proto__`, `constructor`,
   `prototype`). These remain valid AEON data; conversion preserves them and
@@ -241,7 +247,7 @@ every example is checked in both modes against its advertised outcome.
 
 ### TOML integer and radix boundaries
 
-The target is TOML 1.0.0, identified by `version="1.0"` on imported wrappers.
+The target is TOML 1.0.0, recorded as `version = "1.0"` in the AEON header.
 Decimal integers must be in `[-9223372036854775808, 9223372036854775807]`.
 Binary/octal/hex spellings are nonnegative and limited to the positive endpoint.
 Import rejects overflow with `TOML_INTEGER_OUT_OF_RANGE` in either mode. Export

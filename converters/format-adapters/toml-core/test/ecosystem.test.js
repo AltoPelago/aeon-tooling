@@ -247,7 +247,7 @@ database = {
 }
 `;
 
-    const fromToml = tomlToAeon(tomlDoc);
+    const fromToml = tomlToAeon(tomlDoc, { sourceMetadata: false });
     const expectedCanonical = canonical.canonicalize(aeonDoc);
     assert.deepEqual(expectedCanonical.errors, []);
     assert.equal(fromToml, expectedCanonical.text);

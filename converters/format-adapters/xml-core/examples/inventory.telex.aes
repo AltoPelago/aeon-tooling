@@ -16,10 +16,6 @@ path=$.xml
 kind=NodeLiteral
 tag=xml
 
-path=$.xml.@.source
-kind=SymbolicLiteral
-value=XML
-
 path=$.xml[0]
 kind=NodeLiteral
 tag=inventory

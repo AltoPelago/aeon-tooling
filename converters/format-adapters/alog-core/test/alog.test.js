@@ -6,14 +6,14 @@ test('v1 maps ordered, duplicate and variable-width records with exact scalars',
   const input = '&LOG v1\n1, "Alice, 😀", |active|, !none\n1, "Alice, 😀", |active|, !none\n9007199254740993, 2026-11-09, true';
   const r = alogToAes(input);
   assert.equal(r[0].path, '$.[""]');
-  assert.equal(r[1].value, 'ALOG');
+  assert.equal(r[1].path, '$.[""][0]');
   assert.equal(r.filter(e => e.kind === 'ListNode').length, 4);
   assert.equal(r.at(-3).value, '9007199254740993');
   assert.match(alogToAeon(input), /source = \|ALOG\|/);
   assert.match(alogToTelex(input), /kind=SymbolicLiteral/);
 });
 test('header, comments, CRLF, empty sources and explicit headerless context', () => {
-  assert.equal(alogToAes('&LOG v1\r\n/* multi\r\nline */\r\n// comment').length, 2);
+  assert.equal(alogToAes('&LOG v1\r\n/* multi\r\nline */\r\n// comment').length, 1);
   assert.equal(alogToAes('1', { requireHeader: false }).at(-1).value, '1');
   assert.equal(alogToAes('&LOG v1', { sourceMetadata: false }).length, 1);
   assert.equal(alogToAes('&LOG v1\n1 /*a\nb*/\n2').filter(r => r.kind === 'NumberLiteral').length, 2);
@@ -39,7 +39,7 @@ test('live delivery defers unfinished lines, validates whole records, and applie
   let reads = 0;
   async function* input() { reads++; yield Buffer.from('&LOG v1\n1, "ok"\n'); reads++; yield Buffer.from('2, [3]\n'); }
   const stream = alogToAesStream(input());
-  assert.equal((await stream.next()).value.length, 2);
+  assert.equal((await stream.next()).value.length, 1);
   assert.equal(reads, 1);
   const record = (await stream.next()).value;
   assert.equal(record.length, 3);
@@ -47,7 +47,7 @@ test('live delivery defers unfinished lines, validates whole records, and applie
   assert.equal(reads, 2);
   let delivered = [];
   await assert.rejects(async () => { for await (const batch of alogToAesStream([Buffer.from('&LOG v1\n1, "bad')])) delivered.push(...batch); });
-  assert.equal(delivered.length, 2); // no partial record
+  assert.equal(delivered.length, 1); // no partial record
 });
 test('limits and UTF-8 errors are observable', async () => {
   for (const limits of [{maxInputBytes: 2}, {maxLineBytes: 2}, {maxEvents: 2}, {maxFields: 1}, {maxRecords: 0}]) {
@@ -64,6 +64,23 @@ test('line byte boundary is independent of compiler framing and CRLF chunk split
   const out = [];
   for await (const batch of alogToAesStream([Buffer.from('&LOG v1\r\n"12345678"\r'), Buffer.from('\n')], options)) out.push(...batch);
   assert.deepEqual(out, expected);
+});
+
+test('over-limit UTF-8 line fails before reading the next chunk', async () => {
+  let read = 0;
+  async function* chunks() {
+    for (const chunk of ['&LOG v1\r\n', '"😀', '😀', '"\r\n']) {
+      read++;
+      yield Buffer.from(chunk);
+    }
+  }
+  const options = { limits: { maxLineBytes: 8 } };
+  const stream = alogToAesStream(chunks(), options);
+  assert.equal((await stream.next()).value.length, 1);
+  const error = { code: 'ALOG_LIMIT_EXCEEDED', line: 2 };
+  await assert.rejects(stream.next(), error);
+  assert.equal(read, 3);
+  assert.throws(() => alogToAes('&LOG v1\r\n"😀😀"\r\n', options), error);
 });
 test('cancellation closes the producer without reading the next chunk', async () => {
   let read = 0, closed = false;

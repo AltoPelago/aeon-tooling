@@ -1,21 +1,35 @@
-import { jsonToAes } from '../json-core/src/index.js';
-import { tomlToAes } from '../toml-core/src/index.js';
+import { jsonToDocument } from '../json-core/src/index.js';
+import { tomlToAes, tomlToDocument } from '../toml-core/src/index.js';
 import { isTomlIntegerInRange } from '../toml-core/src/number.js';
 import { quoteTomlString } from '../toml-core/src/string.js';
-import { aesToAeon as xmlAesToAeon, xmlToAes } from '../xml-core/src/index.js';
+import { aesToAeon as xmlAesToAeon, xmlToAes, xmlToDocument } from '../xml-core/src/index.js';
 import { isXmlName, XML_COMMENT_TAG, XML_DECLARATION_TAG, XML_DOCUMENT_TAG } from '../xml-core/src/xml-aes.js';
-import { alogToAes } from '../alog-core/src/index.js';
+import { alogToAes, alogToDocument } from '../alog-core/src/index.js';
 import { yamlToAes, yamlToAesWithAnnotations } from '../yaml-core/src/index.js';
 import { aesToAeon, parseAesPath } from '../json-core/src/aeon.js';
+import { isAdapterProvenance } from '../adapter-provenance.js';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 export const formats = ['aeon', 'json', 'xml', 'toml', 'yaml', 'alog'];
-const imports = { json: jsonToAes, toml: tomlToAes, xml: xmlToAes, yaml: yamlToAes, alog: alogToAes };
+const imports = { json: jsonToDocument, toml: tomlToDocument, xml: xmlToDocument, yaml: yamlToAesWithAnnotations, alog: alogToDocument };
 export class ConversionError extends Error {
   constructor(message, path, code = 'UNREPRESENTABLE') { super(message); this.name = 'ConversionError'; this.code = code; this.path = path; }
 }
 const reject = (node, message) => { throw new ConversionError(message, node.path); };
+
+function readAdapterProvenance(header) {
+  const value = header?.fields.get('provenance');
+  if (value?.type !== 'ObjectNode') return undefined;
+  const fields = new Map(value.bindings.map(binding => [binding.key, binding.value]));
+  const source = fields.get('source');
+  const mapping = fields.get('mapping');
+  const version = fields.get('version');
+  if (source?.type !== 'SymbolicLiteral' || mapping?.type !== 'SymbolicLiteral'
+    || (version && version.type !== 'StringLiteral')) return undefined;
+  const provenance = { source: source.value, mapping: mapping.value, version: version?.value };
+  return isAdapterProvenance(provenance) ? provenance : undefined;
+}
 
 // The local runtime is explicit and overrideable; it is never served to browsers.
 export async function loadCompiler() {
@@ -228,18 +242,18 @@ function xmlDeclaration(node) {
   }
   return output + '?>\n';
 }
-function xml(document, notes) {
+function xml(document, notes, headerProvenance) {
   const wrapper = document.members.get(XML_DOCUMENT_TAG);
   const declaration = document.members.get(XML_DECLARATION_TAG);
   if (wrapper?.kind !== 'NodeLiteral' || wrapper.tag !== XML_DOCUMENT_TAG
     || document.members.size !== 1 + Number(Boolean(declaration))) {
     reject(document, 'XML output requires an xml document wrapper and an optional ?xml declaration.');
   }
-  xmlPlain(wrapper, ['source']);
-  const provenance = wrapper.attrs.get('source');
-  if (provenance) {
-    xmlPlain(provenance);
-    if (provenance.kind !== 'SymbolicLiteral' || provenance.value !== 'XML') reject(provenance, 'The XML document wrapper only admits symbolic XML provenance.');
+  xmlPlain(wrapper, headerProvenance ? [] : ['source']);
+  const legacySource = wrapper.attrs.get('source');
+  if (legacySource) {
+    xmlPlain(legacySource);
+    if (legacySource.kind !== 'SymbolicLiteral' || legacySource.value !== 'XML') reject(legacySource, 'The XML document wrapper only admits symbolic XML provenance.');
     notes.push('Source provenance is omitted from the exported document.');
   }
   let elementCount = 0;
@@ -347,11 +361,16 @@ export function createConverter(core) {
     const resolution = core.resolveAeonRadixBaseFromComponents(node.datatype, node.clarifiers);
     return resolution.kind === 'base' ? resolution.base : undefined;
   };
-  return function convert({from, to, source, mode = 'lossless'}) {
+  return function convert({from, to, source, mode = 'lossless', mapping}) {
     if (!formats.includes(from) || !formats.includes(to) || typeof source !== 'string') throw new ConversionError('Choose valid input and output formats.', undefined, 'INVALID_REQUEST');
     if (!['lossless', 'lossy'].includes(mode)) throw new ConversionError('Choose lossless or lossy mode.', undefined, 'INVALID_REQUEST');
+    if (mapping !== undefined && (from !== 'aeon' || to === 'aeon' || to === 'xml'
+      || !['native', 'root'].includes(mapping))) {
+      throw new ConversionError('Choose native or root mapping for AEON export to JSON, YAML, TOML or ALOG.', undefined, 'INVALID_REQUEST');
+    }
     let records;
     let annotations = [];
+    let provenance;
     if (from === 'aeon') {
       const result = core.compileToTelex(source, {maxInputBytes: 1_048_576, maxEvents: 100_000});
       if (result.compile.errors.length) {
@@ -361,11 +380,12 @@ export function createConverter(core) {
         throw error;
       }
       records = result.records;
+      provenance = readAdapterProvenance(result.compile.header);
       annotations = (result.compile.annotations ?? []).filter(annotation =>
         annotation.kind === 'annotation' && /^\/@\s*yaml\.tag\(/u.test(annotation.raw));
-    } else if (from === 'yaml') {
-      ({ records, annotations } = yamlToAesWithAnnotations(source));
-    } else records = imports[from](source);
+    } else {
+      ({ records, annotations = [], provenance } = imports[from](source));
+    }
     if (annotations.length && to !== 'aeon') throw new ConversionError(
       'YAML tag annotations require an annotation-aware exporter; this output cannot preserve them.',
       undefined, 'YAML_ANNOTATIONS_REQUIRED');
@@ -378,23 +398,40 @@ export function createConverter(core) {
     if (to === 'aeon') {
       const render = from === 'xml' ? xmlAesToAeon : aesToAeon;
       const sortKeys = from !== 'aeon' || annotations.length === 0;
-      return {output: render(records, {includeHeader: false, annotations, sortKeys}), annotations,
+      return {output: render(records, {includeHeader: Boolean(provenance), provenance, annotations, sortKeys}), annotations,
         events: records.length, notes: [], warnings, mode, stringifiedScalars: 0};
     }
     const document = tree(records);
     let root = document;
     const notes = [];
-    if (to !== 'xml' && document.members.size === 1 && document.members.has('')) {
+    const hasWrappedRoot = document.members.size === 1 && document.members.has('');
+    if (mapping && provenance && mapping !== provenance.mapping) {
+      reject(document, 'Requested mapping conflicts with header provenance.');
+    }
+    const rootMapping = provenance?.mapping ?? mapping;
+    if (rootMapping === 'root' && !hasWrappedRoot) {
+      reject(document, 'Root mapping requires a single empty-key binding.');
+    }
+    if (provenance) notes.push('Header provenance is omitted from the exported document.');
+    if (to !== 'xml' && hasWrappedRoot && rootMapping !== 'native') {
       root = document.members.get('');
-      const provenance = root.attrs.get('source');
-      if (provenance?.kind === 'SymbolicLiteral' && ['JSON', 'XML', 'TOML', 'YAML', 'ALOG'].includes(provenance.value) && !provenance.attrs.size && !provenance.datatype) {
-        if (provenance.value === 'YAML') {
+      const legacySource = provenance ? undefined : root.attrs.get('source');
+      const legacyWrapper = legacySource?.kind === 'SymbolicLiteral'
+        && ['JSON', 'XML', 'TOML', 'YAML', 'ALOG'].includes(legacySource.value)
+        && !legacySource.attrs.size && !legacySource.datatype;
+      if (mode === 'lossless' && rootMapping === undefined && !legacyWrapper) {
+        throw new ConversionError(
+          'A single empty-key binding can represent a member or a wrapped root. Supply native or root mapping in the request, or specify source and mapping in header provenance.',
+          root.path, 'AMBIGUOUS_ROOT_MAPPING');
+      }
+      if (legacyWrapper) {
+        if (legacySource.value === 'YAML') {
           for (const [key, expected] of [['support', 'limited'], ['version', '1.2']]) {
             const attribute = root.attrs.get(key);
             if (attribute?.kind === 'StringLiteral' && attribute.value === expected && !attribute.attrs.size && !attribute.datatype) root.attrs.delete(key);
           }
         }
-        if (provenance.value === 'TOML') {
+        if (legacySource.value === 'TOML') {
           const version = root.attrs.get('version');
           if (version?.kind === 'StringLiteral' && version.value === '1.0' && !version.attrs.size && !version.datatype) root.attrs.delete('version');
         }
@@ -409,7 +446,7 @@ export function createConverter(core) {
     let output;
     if (to === 'json') output = json(root) + '\n';
     if (to === 'yaml') output = yaml(root) + '\n';
-    if (to === 'xml') { output = xml(document, notes) + '\n'; xmlToAes(output, {preserveWhitespace: true}); }
+    if (to === 'xml') { output = xml(document, notes, provenance) + '\n'; xmlToAes(output, {preserveWhitespace: true}); }
     if (to === 'toml') {
       plain(root);
       if (root.kind !== 'ObjectNode') reject(root, 'TOML requires an object root.');

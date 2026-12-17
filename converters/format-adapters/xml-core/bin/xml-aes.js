@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { xmlToAes, xmlToTelex, aesToAeon } from '../src/index.js';
+import { xmlToAes, xmlToTelex, xmlToAeon } from '../src/index.js';
 
 function printUsage() {
   process.stderr.write(
@@ -58,7 +58,7 @@ try {
   if (asJson) {
     process.stdout.write(`${JSON.stringify(xmlToAes(source, options), null, 2)}\n`);
   } else if (asAeon) {
-    process.stdout.write(aesToAeon(xmlToAes(source, options)));
+    process.stdout.write(xmlToAeon(source, options));
   } else {
     process.stdout.write(xmlToTelex(source, options));
   }

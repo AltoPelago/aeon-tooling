@@ -6,11 +6,11 @@
  * @property {string} [value] Present for every kind except `ObjectNode` and `ListNode`.
  */
 
-import { jsonToAes } from './json-aes.js';
+import { jsonToAes, jsonToDocument } from './json-aes.js';
 import { encodeTelex } from './telex.js';
 import { aesToAeon } from './aeon.js';
 
-export { jsonToAes, JsonAesError, DEFAULT_JSON_AES_LIMITS } from './json-aes.js';
+export { jsonToAes, jsonToDocument, JsonAesError, DEFAULT_JSON_AES_LIMITS } from './json-aes.js';
 export { normalizeJsonNumber } from './number.js';
 export { encodeTelex } from './telex.js';
 export { aesToAeon, compareScalarKeys, parseAesPath } from './aeon.js';
@@ -36,5 +36,6 @@ export function jsonToTelex(input, options) {
  * @returns {string}
  */
 export function jsonToAeon(input, options) {
-  return aesToAeon(jsonToAes(input, options), options);
+  const { records, provenance } = jsonToDocument(input, options);
+  return aesToAeon(records, { ...options, provenance });
 }

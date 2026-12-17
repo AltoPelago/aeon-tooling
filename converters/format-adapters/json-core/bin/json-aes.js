@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Usage: json-aes [--records | --aeon] [--native] [file]
+// Usage: json-aes [--records | --aeon] [--native | --root] [file]
 // Reads JSON from `file` (or stdin) and writes canonical telex.aes to stdout.
 // --records writes the portable AES records as JSON instead.
 // --aeon writes canonical AEON source text instead.
 import { readFileSync } from 'node:fs';
-import { jsonToAes, encodeTelex, aesToAeon, JsonAesError } from '../src/index.js';
+import { jsonToAes, encodeTelex, jsonToAeon, JsonAesError } from '../src/index.js';
 
 const args = process.argv.slice(2);
 if (args.includes('-h') || args.includes('--help')) {
-  process.stdout.write('Usage: json-aes [--records | --aeon] [--native] [file]\n');
+  process.stdout.write('Usage: json-aes [--records | --aeon] [--native | --root] [file]\n');
   process.exit(0);
 }
 const asRecords = args.includes('--records');
@@ -17,13 +17,14 @@ const file = args.find((arg) => !arg.startsWith('--'));
 
 try {
   const bytes = readFileSync(file ?? 0);
-  const records = jsonToAes(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), { mapping: args.includes('--native') ? 'native' : 'root' });
+  const options = { mapping: args.includes('--root') ? 'root' : 'native' };
   if (asRecords) {
+    const records = jsonToAes(bytes, options);
     process.stdout.write(`${JSON.stringify(records, null, 2)}\n`);
   } else if (asAeon) {
-    process.stdout.write(aesToAeon(records));
+    process.stdout.write(jsonToAeon(bytes, options));
   } else {
-    process.stdout.write(encodeTelex(records));
+    process.stdout.write(encodeTelex(jsonToAes(bytes, options)));
   }
 } catch (error) {
   if (error instanceof JsonAesError) {

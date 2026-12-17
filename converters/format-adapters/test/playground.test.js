@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { createConverter, loadCompiler } from '../playground/convert.mjs';
 import { createPlaygroundServer } from '../playground/server.mjs';
 import { sampleFor } from '../playground/public/examples.js';
+import { jsonToAeon } from '../json-core/src/index.js';
+import { tomlToAeon } from '../toml-core/src/index.js';
+import { yamlToAeon } from '../yaml-core/src/index.js';
 let core;
 try {core = await loadCompiler();} catch {}
 const convert = core ? createConverter(core) : null;
@@ -84,7 +87,7 @@ test('playground: local HTTP conversion, static assets and request boundaries', 
   const url = `http://127.0.0.1:${server.address().port}`;
   for (const path of ['/', '/app.js', '/examples.js', '/style.css', '/highlighter.js']) assert.equal((await fetch(url+path)).status,200,path);
   const response=await fetch(url+'/api/convert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:'json',to:'aeon',source:'42'})});
-  assert.equal(response.status,200);assert.match((await response.json()).output,/""@/);
+  assert.equal(response.status,200);assert.match((await response.json()).output,/^"" = 42$/m);
   const lossy = await fetch(url+'/api/convert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:'aeon',to:'json',source:'x=|active|',mode:'lossy'})});
   assert.equal(lossy.status,200);
   const converted = await lossy.json();
@@ -102,7 +105,7 @@ test('playground: reserved materializer keys warn while preserving legal AEON an
   const imported = convert({from:'json', to:'aeon', source});
   assert.deepEqual(core.compileToTelex(imported.output).compile.errors, []);
   assert.deepEqual(imported.warnings.map(w => w.key), ['$', '@']);
-  assert.deepEqual(imported.warnings.map(w => w.paths[0]), ['$.[""].["$"]', '$.[""].["@"]']);
+  assert.deepEqual(imported.warnings.map(w => w.paths[0]), ['$.["$"]', '$.["@"]']);
   assert.ok(imported.warnings.every(w => w.code === 'JSON_MATERIALIZER_RESERVED_KEY' && /valid AEON/.test(w.message)));
   const exported = convert({from:'aeon', to:'json', source:imported.output});
   assert.deepEqual(JSON.parse(exported.output), JSON.parse(source));
@@ -112,21 +115,51 @@ test('playground: materializer warnings match exact decoded member keys at any d
   const source = '{"items":[{"\\u0024":1,"$node":2,"$children":3,"__proto__":4,"constructor":5,"prototype":6}]}';
   const result = convert({from:'json', to:'aeon', source});
   assert.deepEqual(result.warnings.map(w => w.key), ['$', '$node', '$children', '__proto__', 'constructor', 'prototype']);
-  assert.equal(result.warnings[0].paths[0], '$.[""].items[0].["$"]');
+  assert.equal(result.warnings[0].paths[0], '$.items[0].["$"]');
   assert.deepEqual(convert({from:'json', to:'aeon', source:'{"$schema":1,"@source":2,"prototype_extra":3}'}).warnings, []);
   assert.deepEqual(convert({from:'xml', to:'aeon', source:'<person constructor="x"/>'}).warnings, []);
   const repeated = convert({from:'json', to:'aeon', source:JSON.stringify(Array.from({length:8}, () => ({'$':1})))}).warnings;
   assert.equal(repeated.length, 1); assert.equal(repeated[0].occurrences, 8); assert.equal(repeated[0].paths.length, 5);
 });
 
-test('playground: YAML support/version provenance exports cleanly without discarding other attributes', options, () => {
+test('playground: YAML header provenance exports cleanly without discarding body attributes', options, () => {
   const aeon = convert({from:'yaml', to:'aeon', source:'name: Alice'}).output;
-  assert.match(aeon, /support = "limited"/); assert.match(aeon, /version = "1.2"/);
+  assert.match(aeon, /provenance = \{\s+mapping = \|native\|\s+source = \|YAML\|\s+version = "1\.2"/);
   assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source:aeon}).output), {name:'Alice'});
   assert.equal(convert({from:'aeon', to:'yaml', source:aeon}).output, '"name": "Alice"\n');
-  for (const source of [aeon.replace('"1.2"', '"2.0"'), aeon.replace('"limited"', '"full"'), '""@{version="1.2", support="limited"} = {name="Alice"}']) {
-    assert.throws(() => convert({from:'aeon', to:'json', source}), /Attribute/);
+  const wrapped = convert({ from: 'yaml', to: 'aeon', source: '42' }).output;
+  for (const source of [
+    '""@{version="1.2", support="limited"} = {name="Alice"}',
+    aeon.replace('name = "Alice"', 'name@{source = |YAML|} = "Alice"'),
+    wrapped.replace('"" = 42', '""@{source = |YAML|} = 42'),
+  ]) {
+    assert.throws(() => convert({from:'aeon', to:'json', source,
+      ...(source.startsWith('""') ? {mapping:'root'} : {})}), /Attribute/);
   }
+});
+
+test('playground: lossless export preserves an empty member with or without provenance', options, () => {
+  for (const [format, input, importAeon] of [
+    ['json', '{"":1}', jsonToAeon],
+    ['yaml', '"": 1', yamlToAeon],
+    ['toml', '"" = 1', tomlToAeon],
+  ]) {
+    for (const inputMapping of ['native', 'root']) {
+      const withProvenance = importAeon(input, {mapping: inputMapping});
+      const withoutProvenance = importAeon(input, {mapping: inputMapping, sourceMetadata: false});
+      const request = {from:'aeon', to:format};
+      const exported = convert({...request, source:withProvenance}).output;
+      assert.equal(importAeon(exported, {mapping:inputMapping}), withProvenance);
+      assert.throws(() => convert({...request, source:withoutProvenance}), {code:'AMBIGUOUS_ROOT_MAPPING'});
+      assert.equal(convert({...request, source:withoutProvenance, mapping:inputMapping}).output, exported);
+      assert.throws(() => convert({...request, source:withProvenance,
+        mapping:inputMapping === 'native' ? 'root' : 'native'}), /conflicts with header provenance/);
+    }
+  }
+  const source = '"" = [1]';
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source, mapping:'root'}).output), [1]);
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source:'""@{source=|JSON|} = [1]'}).output), [1]);
+  assert.deepEqual(JSON.parse(convert({from:'aeon', to:'json', source, mode:'lossy'}).output), [1]);
 });
 
 test('playground: XML CDATA boundaries and whitespace survive XML -> AEON -> XML', options, () => {
@@ -150,7 +183,8 @@ test('playground: ordered XML markup, declaration and source attributes round tr
     + '<?application done?><!--epilog-->';
   const result = convert({from:'xml', to:'aeon', source:xml});
   assert.match(result.output, /<"\?xml"@\{/);
-  assert.match(result.output, /<xml@\{source = \|XML\|\}/);
+  assert.match(result.output, /provenance = \{\s+mapping = \|native\|\s+source = \|XML\|\s+version = "1\.0"\s+\}/);
+  assert.match(result.output, /^<xml\(/m);
   assert.match(result.output, /<person@\{source = "publisher"\}/);
   assert.equal(convert({from:'aeon', to:'aeon', source:result.output}).output, result.output);
   assert.equal(convert({from:'aeon', to:'xml', source:result.output}).output, xml + '\n');
@@ -159,6 +193,14 @@ test('playground: ordered XML markup, declaration and source attributes round tr
     '<?xml version="1.0"?>\n<person version="2" source="publisher"/>\n');
   const undeclared = convert({from:'xml', to:'aeon', source:'<person source="publisher"/>'}).output;
   assert.equal(convert({from:'aeon', to:'xml', source:undeclared}).output, '<person source="publisher"/>\n');
+  const authoredWrapper = undeclared.replace('<xml(', '<xml@{source = |XML|}(');
+  assert.notEqual(authoredWrapper, undeclared);
+  for (const mode of ['lossless', 'lossy']) {
+    assert.throws(() => convert({from:'aeon', to:'xml', source:authoredWrapper, mode}),
+      {code:'UNREPRESENTABLE', path:'$.xml'});
+    const legacy = '<xml@{source = |XML|}(<person@{source = "publisher"}>)>';
+    assert.equal(convert({from:'aeon', to:'xml', source:legacy, mode}).output, '<person source="publisher"/>\n');
+  }
 });
 
 test('playground: XML exporter rejects invalid document shapes and markup data', options, () => {
@@ -418,7 +460,7 @@ test('playground: only recognized TOML version provenance is removed', options, 
   const source='""@{source=|TOML|,version="1.0"}={version="user data"}';
   assert.deepEqual(JSON.parse(convert({from:'aeon',to:'json',source}).output),{version:'user data'});
   for(const source of ['""@{source=|TOML|,version="1.1"}={n=1}','""@{version="1.0"}={n=1}']) {
-    assert.throws(()=>convert({from:'aeon',to:'json',source}),/Attribute/);
+    assert.throws(()=>convert({from:'aeon',to:'json',source,mapping:'root'}),/Attribute/);
   }
 });
 

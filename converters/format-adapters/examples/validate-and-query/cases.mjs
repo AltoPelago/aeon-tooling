@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 // Executable examples: portable AES kinds, schemas and SANSA addresses all refer
-// to the imported representation, including the ordinary empty-key root.
-const root = '$.[""]';
+// to the imported representation. ALOG keeps its list under an empty key.
+const root = '$';
+const logRoot = '$.[""]';
 const inventoryQuery = `from ${root}.items.* where .active == true and .price < 10 select .sku`;
 const json = '{"items":[{"sku":"A1","price":9.5,"active":true},{"sku":"B2","price":12,"active":true},{"sku":"C3","price":4,"active":false}],"large":9007199254740993}';
 const toml = `released = 2026-11-18
@@ -71,11 +72,11 @@ export const cases = [
     description: 'Ordered record lists with positional fields and native dates.',
     schema: readFileSync(new URL('./schemas/alog.aeos', import.meta.url), 'utf8'),
     queries: [
-      { text: `from ${root}.* where ?[2] == true and ?[1] < 10 select ?[0]`, expected: ['A1'] },
-      { text: `from ${root}.* where ?[0] == "A1" select ?[3]`, expected: ['2026-11-18'] },
+      { text: `from ${logRoot}.* where ?[2] == true and ?[1] < 10 select ?[0]`, expected: ['A1'] },
+      { text: `from ${logRoot}.* where ?[0] == "A1" select ?[3]`, expected: ['2026-11-18'] },
     ],
     invalidSource: alog.replace('9.5', '"cheap"'),
-    invalidPath: `${root}[0][1]`,
+    invalidPath: `${logRoot}[0][1]`,
   },
   {
     format: 'xml', source: xml,

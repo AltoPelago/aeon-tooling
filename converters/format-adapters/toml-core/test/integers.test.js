@@ -40,16 +40,9 @@ test('hex import normalizes case into the AEON radix alphabet', () => {
   assert.equal(n.value,'DEADBEEF'); assert.equal(n.datatype,'radix');
   assert.deepEqual(n.clarifiers,[{kind:'NumberLiteral',value:'16'}]);
 });
-test('TOML 1.0 provenance is ordinary, optional and included in limits', () => {
-  assert.deepEqual(tomlToAes('n=1').slice(0,3),[
-    {path:'$.[""]',kind:'ObjectNode'},
-    {path:'$.[""].@.source',kind:'SymbolicLiteral',value:'TOML'},
-    {path:'$.[""].@.version',kind:'StringLiteral',value:'1.0'},
-  ]);
-  assert.match(tomlToAeon('n=1'),/source = \|TOML\|, version = "1.0"/);
-  assert.equal(tomlToAes('n=1',{sourceMetadata:false}).some(r=>r.path.includes('.@.')),false);
-  assert.equal(tomlToAes('',{limits:{maxEvents:3,maxKeySegmentCodepoints:7,maxStringCodepoints:3,maxPathDepth:2,maxPathCharacters:16}}).length,3);
-  for (const limits of [{maxEvents:2},{maxKeySegmentCodepoints:6},{maxStringCodepoints:2},{maxPathDepth:1},{maxPathCharacters:15}]) {
-    assert.throws(()=>tomlToAes('',{limits}),error=>error.code==='TOML_LIMIT_EXCEEDED');
-  }
+test('TOML 1.0 provenance is optional and independent of data limits', () => {
+  const options = { limits: { maxEvents: 1, maxKeySegmentCodepoints: 1, maxPathDepth: 1 } };
+  assert.deepEqual(tomlToAes('n=1', options), [{ path: '$.n', kind: 'NumberLiteral', value: '1' }]);
+  assert.match(tomlToAeon('n=1', options), /provenance = \{\s+mapping = \|native\|\s+source = \|TOML\|\s+version = "1\.0"/);
+  assert.doesNotMatch(tomlToAeon('n=1', { sourceMetadata: false }), /provenance/);
 });

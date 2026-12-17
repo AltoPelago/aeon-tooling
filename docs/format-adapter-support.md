@@ -30,13 +30,15 @@ adapter library APIs are unchanged. See [mode details and examples](../converter
 
 ## Common behavior
 
-- Import produces portable AES and can render it as AEON or Telex. The complete
-  source root uses an ordinary empty key `""` for JSON, TOML, YAML and ALOG. XML
-  uses a tagged `xml` wrapper and an optional `"?xml"` declaration node.
-- `source=|JSON|`, `|XML|`, `|TOML|`, `|YAML|` or `|ALOG|` identifies provenance.
-  `sourceMetadata: false` omits adapter provenance, not source-authored data.
-- Root mode accepts empty string members. Duplicate decoded keys, malformed
-  source and unsupported constructs fail rather than being renamed or coerced.
+- JSON objects, TOML root tables and YAML mappings use top-level AEON bindings
+  by default. JSON and YAML arrays or scalars and ALOG record lists use the
+  ordinary empty key `""`. XML uses a tagged `xml` node and an optional
+  `"?xml"` declaration node.
+- AEON output stores source format, source version where defined, and effective
+  mapping in `aeon:header.provenance`. Portable AES and Telex carry the body.
+  `sourceMetadata: false` omits adapter provenance.
+- Empty string members are supported. Duplicate decoded keys, malformed source
+  and unsupported constructs fail conversion.
 - Member names such as `$`, `@` and `__proto__` remain data. The playground warns
   about standard JSON/node materializer collisions; each materializer still
   protects its own runtime and output representation.
@@ -59,7 +61,7 @@ Target: ordinary JSON syntax, with an explicit duplicate-key rejection policy.
 |---|---|---|
 | Objects, arrays, nested combinations | Supported | Supported |
 | Strings, numbers, booleans, null | Supported | Supported; ordinary `!none` maps to null |
-| Object, array or scalar root | Supported under `""` | Supported by unwrapping `""` |
+| Object, array or scalar root | Objects use top-level bindings by default. Arrays and scalars use `""`. | Native objects and wrapped roots export to their corresponding JSON values. |
 | Empty/unusual member names | Preserved | Preserved with JSON escaping |
 | Large integers, decimals, exponent notation | Exact lexeme-based normalization | Exact numeric text, without host-number rounding |
 | Unicode/escapes | Decoded; invalid UTF-8 and lone surrogates rejected | Strings escaped as JSON |
@@ -77,7 +79,7 @@ consumer's numeric precision even though the text remains exact.
 ## TOML
 
 Target: [TOML 1.0.0](https://toml.io/en/v1.0.0), declared as `version="1.0"`
-alongside `source=|TOML|` on the imported wrapper. This is a support inventory,
+alongside `source = |TOML|` in the AEON header. This is a support inventory,
 not a claim of complete TOML conformance.
 
 | Feature | Import into AEON/AES | Reverse export in playground |
@@ -89,7 +91,7 @@ not a claim of complete TOML conformance.
 | Binary/octal/hex integers and digit separators | Supported as typed radix values; hex digits normalized to uppercase | Explicit base 2/8/16 integers export as `0b`/`0o`/`0x`, preserving the base and leading zeros |
 | Local dates, times, local/offset datetimes | Supported without inventing a timezone; date/datetime years restricted to 0001–9999 | Supported within the same year policy |
 | Infinity and NaN | Supported | Supported with normalized spelling |
-| Quoted and empty keys | Supported in root mode | Quoted keys emitted |
+| Quoted and empty keys | Supported in native and root modes | Quoted keys emitted |
 | Comments and original table/quote layout | Accepted, discarded | Not reconstructed |
 | Duplicate keys, illegal table redefinitions, extension of sealed inline tables | Rejected | Validated through the TOML importer |
 | Null, arbitrary scalar/list document roots | Not TOML constructs | Rejected |
@@ -120,8 +122,8 @@ Target: **a restricted YAML 1.2 adapter using the official Core schema for type
 resolution**. Core schema is not a language-feature subset or a claim that our
 restrictions are official YAML conformance levels.
 
-Wrapper metadata includes `source=|YAML|`, `version="1.2"` and
-`support="limited"`. `limited` is our adapter coverage label.
+The AEON header records `source = |YAML|`, `version = "1.2"` and the effective
+mapping.
 
 | Feature | Import into AEON/AES | Reverse export in playground |
 |---|---|---|
@@ -129,7 +131,7 @@ Wrapper metadata includes `source=|YAML|`, `version="1.2"` and
 | Plain, single-quoted and double-quoted strings | Supported | Quoted scalars |
 | Literal/folded block text, indentation/chomping controls | Resulting string preserved | Normalized escaped quoted strings; original style not retained |
 | Null, boolean, decimal integer/float, exponent, hex/octal integers | Supported with exact numeric adaptation | JSON-compatible scalar domain; radix spelling not retained |
-| Mapping, sequence or scalar root; empty document | Supported; empty document maps to null | Supported |
+| Mapping, sequence or scalar root; empty document | Mappings use top-level bindings by default. Sequences and scalars use `""`, with null for an empty document. | Supported |
 | Quoted empty keys and empty strings | Supported | Supported |
 | `yes`, `no`, `on`, `off`, date-shaped plain values | Strings under Core resolution | Strings remain strings |
 | Comments and a single document's markers | Accepted, discarded | Comments/markers not reconstructed |
@@ -140,7 +142,7 @@ Wrapper metadata includes `source=|YAML|`, `version="1.2"` and
 | Multiple-document streams and YAML 1.1 directives | Rejected | One document only |
 | Infinity and NaN | Rejected despite being part of Core schema | Rejected |
 | Duplicate decoded keys | Rejected | Unique members only |
-| AEON-specific nodes, temporal types, references, symbols, attributes/datatypes | No mappings in this profile | Rejected apart from recognized wrapper provenance |
+| AEON-specific nodes, temporal types, references, symbols, attributes/datatypes | No mappings in this profile | Rejected apart from recognized legacy wrapper provenance |
 
 [Official Core schema definition](https://yaml.org/spec/1.2.2/#103-core-schema).
 
@@ -216,8 +218,7 @@ still happens during import. The exporter splits an authored payload containing
 text with character references if those characters must survive.
 
 Use `{ preserveCdata: false }` or `--semantic-cdata` to coalesce CDATA and text.
-`mapping: 'native'` omits wrapper provenance and keeps CDATA boundaries. The unit
-suite exercises both CDATA modes.
+The unit suite exercises both CDATA modes.
 Existing AEON that already lost its CDATA markers cannot recover those boundaries.
 
 ## &LOG v1 / ALOG

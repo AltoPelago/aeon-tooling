@@ -2,7 +2,7 @@
 aeos:schema = {
   rules:list<object> = [
     {
-      selector:sansa = $.[""].invoice.lines.*.price
+      selector:sansa = $.invoice.lines.*.price
       constraints:object = {
         type:string = "RadixLiteral"
         datatype:string = "decimal"

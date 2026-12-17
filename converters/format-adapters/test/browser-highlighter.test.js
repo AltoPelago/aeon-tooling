@@ -53,7 +53,7 @@ test('playground serves an executable browser highlighter module graph without b
     await editors.link((specifier, parent) => modules.get(new URL(specifier, parent.identifier).href));
     await editors.evaluate();
     const highlight = editors.namespace.highlightSansa;
-    const query = 'from $.[""].items.* where .active == true and .price < 10 select .sku';
+    const query = 'from $.items.* where .active == true and .price < 10 select .sku';
     const rendered = highlight(query);
     assert.match(rendered, /class="tok-keyword">from</);
     assert.match(rendered, /class="tok-sansa"/);

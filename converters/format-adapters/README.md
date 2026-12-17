@@ -14,25 +14,38 @@ node converters/format-adapters/alog-core/bin/alog-aes.js --aeon input.alog
 node converters/format-adapters/yaml-core/bin/yaml-aes.js --records input.yaml
 ```
 
-Each package exports `FORMATToAes`, `FORMATToTelex` and `FORMATToAeon` (lowercase
-format prefix: `json`, `toml`, `xml`, `alog`, `yaml`). YAML additionally exports
-`yamlToAesWithAnnotations` to preserve custom scalar tags outside semantic AES;
-its AES/Telex-only APIs reject tagged input. ALOG also exports
-`alogToAesStream` for pull-driven UTF-8 byte input. Packages share renderer and
-codec modules within this tree and are not independently publishable artifacts.
+Each package exports `FORMATToAes`, `FORMATToTelex` and `FORMATToAeon` with a
+lowercase format prefix. AES and Telex exports carry the document body. Use
+`jsonToDocument`, `tomlToDocument`, `xmlToDocument` or `alogToDocument` for the
+body records, effective mapping and provenance together. YAML supplies those
+fields through `yamlToAesWithAnnotations`, which also preserves custom scalar
+tags. ALOG also exports `alogToAesStream` for pull-driven UTF-8 byte input.
+Packages share modules within this tree.
 
-The JSON example uses an empty-key wrapper.
+AEON output records the source and effective mapping in `aeon:header.provenance`,
+along with the source version where defined.
 
 ```aeon
-""@{source = |JSON|} = {
-  name = "Alice"
+aeon:header = {
+  encoding = "utf-8"
+  mode = "transport"
+  profile = "core"
+  provenance = {
+    mapping = |native|
+    source = |TOML|
+    version = "1.0"
+  }
+  version = "1.0"
 }
+name = "Alice"
 ```
 
-XML uses the [ordered `xml` wrapper](xml-core/README.md) with an optional
-separate declaration. Use `sourceMetadata: false` to omit adapter provenance.
-JSON and TOML support the native object mapping through `{ mapping: 'native' }`
-or `--native`. For XML this option omits wrapper provenance.
+JSON objects, TOML root tables and YAML mappings produce top-level AEON bindings
+by default. Pass `{ mapping: 'root' }` or `--root` to put the whole input under
+`""`. JSON and YAML sequences and scalars use that binding automatically.
+ALOG keeps its list of records under `""`. XML keeps its
+[ordered `xml` node](xml-core/README.md) and optional separate declaration.
+Use `sourceMetadata: false` to omit adapter provenance.
 
 ## Validate and query imported data
 

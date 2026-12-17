@@ -2,7 +2,7 @@
 
 Apply a policy to complete, body-only portable AES (`aes.complete.v1`). The
 standalone CLI reads and emits Telex using the published AEON AES codec
-(0.18.1). The library
+(0.19.0). The library
 also works directly with portable AES event records admitted by that
 codec. An adapter, AEOS validator, or serializer can run before or after
 casting as needed.
@@ -51,7 +51,7 @@ this outbound policy as `outbound.json`.
 {
   "rules": [
     {
-      "selector": "$.[\"\"].invoice.lines.*.price",
+      "selector": "$.invoice.lines.*.price",
       "fromKind": "RadixLiteral",
       "fromDatatype": "decimal",
       "conversion": "decimal-to-text",
@@ -64,9 +64,6 @@ this outbound policy as `outbound.json`.
 ```sh
 node tools/aes-cast/bin/aes-cast.js outbound.json invoice.telex.aes > export.telex.aes
 ```
-
-For the JSON adapter's explicit native mapping, use `$.invoice.lines.*.price`
-in both policies.
 
 ## Policy behaviour
 

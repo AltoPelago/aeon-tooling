@@ -1,23 +1,19 @@
 See the [current language feature support matrix](../../../docs/format-adapter-support.md) for import/export coverage and limitations.
 
-# Current TOML adapter mapping
-
-The adapter targets TOML 1.0.0. The default mapping places the source root under
-`""` with `source = |TOML|` and `version = "1.0"` as binding attributes. Pass `{ mapping: 'native' }`
-(or CLI `--native`) for the previous mapping. Root mode accepts empty source keys;
-JSON also accepts arrays and scalar roots. Set `sourceMetadata: false` to omit
-both provenance attributes. See the [migration proposal](../../../docs/format-adapters.md).
-
-The reference below describes the **legacy native profile** and its original
-pipeline evidence. Unqualified API calls now use the root mapping above.
-
----
-
 # toml-core
 
 Converts TOML v1.0 documents into portable AES (`aes.events.v1`) records and
 canonical `telex.aes` v1, so TOML configuration and data files can use Aeonite
 tooling such as AEOS schema validation and SANSA queries.
+
+## Root mapping
+
+TOML 1.0 root table members become top-level AEON bindings by default. Pass
+`{ mapping: 'root' }` or `--root` to place the entire table at `$.[""]`.
+
+`tomlToAeon` writes the source, TOML version and effective mapping in
+`aeon:header.provenance`. Set `sourceMetadata: false` to omit it.
+`tomlToDocument` returns body records, mapping and provenance together.
 
 ## Value mapping
 
@@ -52,10 +48,10 @@ tooling such as AEOS schema validation and SANSA queries.
 ## Third-format adapter principles
 
 - **No coercion:** A date-looking or reference-looking string remains a `StringLiteral`.
-- **No repair:** Empty keys (`"" = 1`, `'' = 1`), duplicate keys (after escape decoding), and illegal table redefinitions are rejected, not renamed or merged.
+- **No repair:** Empty keys (`"" = 1`, `'' = 1`) are preserved. Duplicate keys after escape decoding and illegal table redefinitions are rejected.
 - **No silent data loss:** Decimal and float lexemes are normalized as text without IEEE-754 float conversion; fractional-second precision on times is preserved.
 - **No invented semantics:** Property names like `"@"`, `"$"`, or `"aeon:mode"` remain ordinary object members.
-- **No structural reinterpretation:** Every TOML document is already a root table, mapping directly to `$`.
+- **Root table:** TOML maps directly to `$` by default. The explicit root mapping wraps the table at `$.[""]`.
 
 ## Usage
 

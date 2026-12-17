@@ -86,15 +86,14 @@ test('encodes canonical Telex', () => {
   );
 });
 
-test('rejects non-object roots', () => {
+test('wraps non-object roots even in native mode', () => {
   for (const input of ['[]', '[1]', '"x"', '1', '-1', 'true', 'false', 'null']) {
-    expectError(input, 'JSON_ROOT_NOT_OBJECT', { offset: 0 });
+    assert.equal(jsonToAes(input, { mapping: 'native' })[0].path, '$.[""]');
   }
-  expectError('  [1]', 'JSON_ROOT_NOT_OBJECT', { offset: 2, column: 3 });
 });
 
 test('rejects JSON that AEON/AES cannot represent, with precise offsets', () => {
-  expectError('{"a":1,"":2}', 'JSON_EMPTY_KEY', { offset: 7, path: '$' });
+  assert.deepEqual(jsonToAes('{"a":1,"":2}').at(-1), { path: '$.[""]', kind: 'NumberLiteral', value: '2' });
   expectError('{"a":{"x":1,"x":2}}', 'JSON_DUPLICATE_KEY', { offset: 12, path: '$.a' });
   expectError(
     '{\n  "name": "Alice",\n  "\\u006eame": "Bob"\n}',
