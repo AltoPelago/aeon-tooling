@@ -2,7 +2,7 @@ See the [current language feature support matrix](../../../docs/format-adapter-s
 
 # YAML adapter
 
-See the [implementation proposal](../../../docs/format-adapters.md) for the
+See the [implementation guide](../../../docs/format-adapters.md) for the
 supported syntax, API contract, limits and verification boundaries.
 
 Install with `npm ci --ignore-scripts` and run `npm test` in this directory.

@@ -1,8 +1,8 @@
 # Source format adapters
 
 JSON, TOML, XML, ALOG v1 and experimental YAML adapters producing portable
-`aes.events.v1`, Telex and AEON. See the [implementation proposal](../../docs/format-adapters.md)
-for migration and mapping decisions. The [feature support matrix](../../docs/format-adapter-support.md)
+`aes.events.v1`, Telex and AEON. See the [source format adapters](source-format-adapters.md)
+for default mappings and examples. The [feature support matrix](../../docs/format-adapter-support.md)
 documents import/export coverage and limitations for every format.
 
 ```sh
@@ -56,9 +56,6 @@ SANSA. Each includes expected results and an invalid variant. See the
 schemas and format-specific addressing.
 The playground's **Validate & query** workspace also provides these examples,
 an AES/Telex viewer, editable schemas and queries, and validation diagnostics.
-
-The [original architecture investigation](source-format-adapters.md) is retained
-as historical context; current behavior is documented by the proposal above.
 
 ## Local playground
 

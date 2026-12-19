@@ -13,7 +13,7 @@ ordered children. The optional declaration is a separate `"?xml"` root node.
 
 ```aeon
 <"?xml"@{encoding = "UTF-8", version = "1.0"}>
-<xml@{source = |XML|}(
+<xml(
   <"?application"("mode=\"debug\"")>,
   <person@{source = "publisher"}(<name("Alice")>)>,
   <"?application"("done")>

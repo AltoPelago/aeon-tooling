@@ -95,7 +95,7 @@ npm run uninstall:quicklook
 
 ## Converters
 
-- `converters/format-adapters/`: JSON, TOML, XML, ALOG v1 and experimental YAML to AES/Telex/AEON; see the [proposal and migration guide](docs/format-adapters.md). Run `npm run install:adapters` before the first test run.
+- `converters/format-adapters/`: JSON, TOML, XML, ALOG v1 and experimental YAML to AES/Telex/AEON; see the [source format adapters](converters/format-adapters/source-format-adapters.md). Run `npm run install:adapters` before the first test run.
 - `converters/md-to-and/`: Markdown to canonical standalone `&ND` converter (CLI + library).
 
 The unpublished [child identity tooling candidate](docs/child-identity-tooling.md)

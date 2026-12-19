@@ -1,17 +1,8 @@
-# Format adapters: root mapping and ALOG v1 implementation proposal
+# Format adapter implementation guide
 
-Status: implemented candidate, 2026-11-16. This records implementation choices;
-related ecosystem proposals remain provisional. No package publication is implied. See the [feature support matrix](format-adapter-support.md)
-for current language coverage and the XML CDATA mapping.
-
-## Location and migration
-
-Maintain the adapters in `converters/format-adapters/`, alongside other tooling
-converters. Imported from the `format-adapters` repository at commit `4dd748c`
-(Initial commit), preserving its tracked source and licenses. The original checkout
-retains its Git history and a relocation README; its former tracked source is
-removed. Review and commit the destination and relocation together. No Git history
-was rewritten and no repository was nested inside tooling.
+See [Source format adapters](../converters/format-adapters/source-format-adapters.md)
+for an overview of all five adapters and the [feature support matrix](format-adapter-support.md)
+for import and export restrictions.
 
 ## Root and source metadata
 
@@ -34,7 +25,7 @@ at `$`. Data paths and events count toward adapter limits. Lossless exports of
 a sole empty-key binding need its native or wrapped root mapping when provenance
 is absent.
 
-## ALOG v1 decisions
+## ALOG v1 records and streaming
 
 `alog-core` implements standalone `&LOG v1`, ordinary AEON scalar fields,
 comma separation, physical LF or CRLF records, ordinary comments, duplicate
@@ -44,7 +35,7 @@ text, semantic comments and explicit scalar annotations are rejected.
 `requireHeader: false` is an explicit external-version-context option.
 
 The parser delegates scalar validation and portable projection to AEON Core
-`0.19.0` from the public npm registry. The adapter emits empty wrapper keys
+as pinned in [alog-core](../converters/format-adapters/alog-core/package.json). The adapter emits empty wrapper keys
 directly as portable AES. The broader format adapter integration checks use
 built sibling repositories as described in the setup instructions.
 
@@ -81,7 +72,7 @@ Custom scalar tags become decoded strings plus path-targeted semantic comments
 using the adapter convention `yaml.tag("resolved identity")`. No datatype mapping
 or custom constructor is involved. YAML namespace directives resolve before the
 identity is recorded; names outside AEON type syntax remain annotation text.
-`yamlToAesWithAnnotations` returns `{ records, annotations }`; `yamlToAeon` renders
+`yamlToAesWithAnnotations` returns `{ records, annotations, mapping, provenance }`; `yamlToAeon` renders
 both. AES/Telex-only APIs reject tagged input rather than silently losing tags.
 Canonical AEON discards comments, so preserve the side channel separately when
 canonicalizing. The [YAML adapter guide](../converters/format-adapters/yaml-core/README.md#custom-scalar-tags-as-semantic-comments)
@@ -91,32 +82,12 @@ Reject anchors/aliases, standard explicit tags, tagged collections/keys, merge
 keys, complex/non-string keys, duplicates, multiple documents, YAML 1.1 directives
 and untagged nonfinite floats. These are declared profile limits, never silent
 expansion or coercion. Ordinary source comments, styles,
-whitespace and numeric spelling are not preserved. Graph/reference support and
-multi-document policies require separate proposals.
+whitespace and numeric spelling are not preserved.
 
 Sources: [YAML parser document API](https://eemeli.org/yaml/#documents),
 [YAML 1.2.2 specification](https://yaml.org/spec/1.2.2/).
 
-## Validation and limits of evidence
-
-Run `npm run install:adapters` followed by `npm run test:adapters` at repository
-root. The existing native-profile vectors are retained explicitly. New vectors
-exercise default roots and provenance, nested empty keys, duplicate rejection,
-resource limits, exact YAML numbers, unsupported YAML constructs, ALOG comments,
-record atomicity, backpressure, malformed EOF and every two-chunk byte split of
-a UTF-8/CRLF fixture. Local sibling integrations remain optional and visibly skip
-when unavailable. Default mapping is checked against the built sibling 0.17 Core
-by recompiling emitted AEON and comparing portable Telex in source key order.
-This does not claim full YAML test-suite coverage or general XML lexical fidelity.
-
-Local verification on 2026-11-16: 100 adapter tests passed with zero skips,
-including default-wrapper AEOS acceptance/rejection and SANSA queries at
-`$.[""]`. The full tooling command additionally passed 11 browser tests and
-3 Markdown converter tests. `git diff --check` passed. The repository cleanup
-check reports installed node_modules and generated build/local files (including
-pre-existing files outside these adapters); no unrelated cleanup was performed.
-
-## XML CDATA preservation update
+## XML CDATA preservation
 
 XML import now preserves each CDATA section as a separate StringLiteral child
 with the adapter-specific `cdata` datatype. Canonical AEON renders its anonymous
@@ -126,7 +97,7 @@ retains the former coalesced-text behavior explicitly. See the
 [CDATA contract](format-adapter-support.md#cdata-representation-and-whitespace)
 for whitespace, delimiter escaping and compatibility limits.
 
-## TOML 1.0 radix and integer-range update
+## TOML 1.0 radix and integer range
 
 TOML imports declare `source = |TOML|` and `version = "1.0"` in
 `aeon:header.provenance` for the TOML 1.0.0 syntax target.
