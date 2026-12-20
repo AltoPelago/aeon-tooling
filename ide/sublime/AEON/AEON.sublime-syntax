@@ -41,6 +41,13 @@ contexts:
       scope: comment.line.instructions.aeon
     - match: '//.*$'
       scope: comment.line.double-slash.aeon
+    - match: '/\*'
+      scope: punctuation.definition.comment.begin.aeon
+      push:
+        - meta_scope: comment.block.aeon
+        - match: '\*/'
+          scope: punctuation.definition.comment.end.aeon
+          pop: true
     - match: '/#'
       scope: punctuation.definition.comment.begin.aeon
       push: block-doc-comment
