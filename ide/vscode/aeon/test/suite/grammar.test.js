@@ -274,14 +274,14 @@ suite('AEON grammar regex tests', () => {
     assert(makeRegExp(pat.end).test('@/'));
   });
 
-  test('reserved comment channels are present', () => {
+  test('structure, profile and instructions have line and block scopes', () => {
     const entry = repo['comments'];
-    assert(entry.patterns.some(p => p.name === 'comment.line.reserved.structure.aeon'));
-    assert(entry.patterns.some(p => p.name === 'comment.line.reserved.profile.aeon'));
-    assert(entry.patterns.some(p => p.name === 'comment.line.reserved.future.aeon'));
-    assert(entry.patterns.some(p => p.name === 'comment.block.reserved.structure.aeon'));
-    assert(entry.patterns.some(p => p.name === 'comment.block.reserved.profile.aeon'));
-    assert(entry.patterns.some(p => p.name === 'comment.block.reserved.future.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.line.structure.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.line.profile.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.line.instructions.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.block.structure.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.block.profile.aeon'));
+    assert(entry.patterns.some(p => p.name === 'comment.block.instructions.aeon'));
   });
 
   test('shebang line matches', () => {

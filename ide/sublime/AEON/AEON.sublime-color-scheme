@@ -7,7 +7,7 @@
     "doc_comment": "#9aa9c7",
     "annotation_comment": "#7fc7d4",
     "hint_comment": "#d9ad7c",
-    "future_comment": "#c7b8ff",
+    "instructions_comment": "#c7b8ff",
     "host_comment": "#a7b2c4",
     "directive": "#8ec7d9",
     "key": "#7fb2ff",
@@ -63,18 +63,18 @@
       "font_style": "italic"
     },
     {
-      "scope": "comment.line.reserved.structure.aeon, comment.block.reserved.structure.aeon",
+      "scope": "comment.line.structure.aeon, comment.block.structure.aeon",
       "foreground": "var(tag)",
       "font_style": "italic"
     },
     {
-      "scope": "comment.line.reserved.profile.aeon, comment.block.reserved.profile.aeon",
+      "scope": "comment.line.profile.aeon, comment.block.profile.aeon",
       "foreground": "var(hint_comment)",
       "font_style": "italic"
     },
     {
-      "scope": "comment.line.reserved.future.aeon, comment.block.reserved.future.aeon",
-      "foreground": "var(future_comment)",
+      "scope": "comment.line.instructions.aeon, comment.block.instructions.aeon",
+      "foreground": "var(instructions_comment)",
       "font_style": "italic"
     },
     {

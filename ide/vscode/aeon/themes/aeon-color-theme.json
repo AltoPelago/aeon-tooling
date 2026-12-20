@@ -27,9 +27,9 @@
     { "scope": "comment.line.annotation.aeon, comment.block.annotation.aeon", "settings": { "foreground": "#7fc7d4", "fontStyle": "italic" } },
     { "scope": "comment.line.hint.aeon, comment.block.inline-hint.aeon", "settings": { "foreground": "#d9ad7c", "fontStyle": "italic" } },
     { "scope": "comment.line.host.aeon", "settings": { "foreground": "#a7b2c4", "fontStyle": "italic" } },
-    { "scope": "comment.line.reserved.structure.aeon, comment.block.reserved.structure.aeon", "settings": { "foreground": "#d9ad7c", "fontStyle": "italic" } },
-    { "scope": "comment.line.reserved.profile.aeon, comment.block.reserved.profile.aeon", "settings": { "foreground": "#9aa9c7", "fontStyle": "italic" } },
-    { "scope": "comment.line.reserved.future.aeon, comment.block.reserved.future.aeon", "settings": { "foreground": "#a7c2c4", "fontStyle": "italic" } },
+    { "scope": "comment.line.structure.aeon, comment.block.structure.aeon", "settings": { "foreground": "#d9ad7c", "fontStyle": "italic" } },
+    { "scope": "comment.line.profile.aeon, comment.block.profile.aeon", "settings": { "foreground": "#9aa9c7", "fontStyle": "italic" } },
+    { "scope": "comment.line.instructions.aeon, comment.block.instructions.aeon", "settings": { "foreground": "#a7c2c4", "fontStyle": "italic" } },
 
     { "scope": "keyword.control.directive.aeon", "settings": { "foreground": "#8ec7d9", "fontStyle": "bold" } },
     { "scope": "entity.name.directive.aeon", "settings": { "foreground": "#8ec7d9" } },

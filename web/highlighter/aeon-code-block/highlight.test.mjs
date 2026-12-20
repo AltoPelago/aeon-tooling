@@ -16,15 +16,17 @@ function styled(html,role,fragment){
 }
 
 
-test('highlights reserved comment channels and multiline block comments', () => {
+test('highlights structure, profile and instructions across line and block comments', () => {
   const source = `//{ structure
 /[
 profile block
-]/`;
+]/
+/( local )/`;
   const html = highlightAeon(source);
 
   assert.match(html, /tok-comment-structure/);
   assert.match(html, /tok-comment-profile/);
+  assert.match(html, /tok-comment-future/);
 });
 
 test('highlights quoted keys, types, and bindings with paths', () => {

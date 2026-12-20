@@ -1,0 +1,15 @@
+// SYNTAX TEST "Packages/AEON/AEON.sublime-syntax"
+a = /* note */[1]
+//            ^ - comment
+b = /* /( */{x = 1}
+//          ^ - comment
+c = /* note */(1, 2)
+//            ^ - comment
+d = 2
+//  ^ - comment
+/{ structure }/
+// ^ comment.block.structure.aeon
+/[ profile ]/
+// ^ comment.block.profile.aeon
+/( instructions )/
+// ^ comment.block.instructions.aeon
