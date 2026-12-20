@@ -1,12 +1,13 @@
 # AEON technologies in aeon-tooling
 
-SANSA.address includes grammars, path encoding and literal handling.
-The validation and query entries identify where imported data reaches
-AEOS and SANSA.query. Test and example entries are labelled separately.
+SANSA.address covers syntax, path encoding and address literals. WTC includes
+literal handling. Canonical AEON includes adapters that implement its rendering
+rules. Examples and tests have separate entries.
 
 ## [json-core adapter](converters/format-adapters/json-core/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
@@ -16,14 +17,17 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [toml-core adapter](converters/format-adapters/toml-core/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
 - SANSA.address
+- WTC
 
 ## [yaml-core adapter](converters/format-adapters/yaml-core/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
@@ -34,29 +38,37 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [xml-core adapter](converters/format-adapters/xml-core/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
 - SANSA.address
+- WTC
 
 ## [alog-core adapter](converters/format-adapters/alog-core/)
 
 - &LOG
 - AEON
+- AEON header
+- Canonical AEON
 - AES
 - TELEX
 - SANSA.address
+- WTC
 - json-core
+- toml-core
 
 ## [Format adapter playground](converters/format-adapters/playground/)
 
 - &LOG
 - AEON
+- AEON header
 - AES
 - AEOS
 - TELEX
 - SANSA.address
 - SANSA.query
+- WTC
 - alog-core
 - json-core
 - toml-core
@@ -89,6 +101,7 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 - AES
 - TELEX
 - SANSA.address
+- WTC
 
 ## [AES Cast invoice validation (example)](tools/aes-cast/examples/validate-invoice.mjs)
 
@@ -102,15 +115,19 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [Projected AEON library and CLI](tools/projected-aeon/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
 - SANSA.address
+- WTC
 
 ## [Editor language specification](language-spec/)
 
 - AEON
+- AEON header
 - SANSA.address
+- WTC
 
 ## [Tree-sitter grammar](grammar/tree-sitter-aeon/)
 
@@ -151,12 +168,15 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [AEON Code Block and browser highlighter](web/highlighter/aeon-code-block/)
 
 - AEON
+- AEON header
 - SANSA.address
 
 ## [&ND block editor](web/editor/)
 
 - &ND
 - AEON
+- AEON header
+- AEON profiles
 
 ## [Neon web app](web/neon/)
 
@@ -175,12 +195,16 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [Editor literal checks (tests)](scripts/verify-editor-property-literals.mjs)
 
 - AEON
+- Canonical AEON
+- AES
 - SANSA.address
 
 ## [AEON compatibility suite (tests)](scripts/ci/aeon-compatibility/)
 
 - &LOG
 - AEON
+- AEON header
+- AEON SDK
 - Canonical AEON
 - AES
 - AEOS
@@ -193,6 +217,7 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [JSON adapter integration (tests)](converters/format-adapters/json-core/test/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - AEOS
@@ -204,6 +229,7 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [TOML adapter integration (tests)](converters/format-adapters/toml-core/test/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - AEOS
@@ -215,6 +241,8 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [XML adapter integration (tests)](converters/format-adapters/xml-core/test/)
 
 - AEON
+- AEON header
+- AEON SDK
 - Canonical AEON
 - AES
 - AEOS
@@ -227,33 +255,46 @@ AEOS and SANSA.query. Test and example entries are labelled separately.
 ## [YAML adapter integration (tests)](converters/format-adapters/yaml-core/test/)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
+- SANSA.address
+- json-core
 - yaml-core
 
 ## [&LOG adapter integration (tests)](converters/format-adapters/alog-core/test/)
 
 - &LOG
 - AEON
+- AEON header
 - AES
 - TELEX
+- SANSA.address
 - alog-core
 
 ## [Format adapter pipeline (tests)](converters/format-adapters/test/)
 
 - &LOG
 - AEON
+- AEON header
 - AES
 - AEOS
 - TELEX
 - SANSA.address
 - SANSA.query
+- alog-core
+- json-core
+- toml-core
+- xml-core
+- yaml-core
 
 ## [Projected AEON with ASP fixtures (tests)](tools/projected-aeon/test/projection.test.js)
 
 - AEON
+- AEON header
 - Canonical AEON
 - AES
 - TELEX
+- SANSA.address
 - ASP
