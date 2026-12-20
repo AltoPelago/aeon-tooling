@@ -186,7 +186,7 @@ text. It does not mean executable code or imply a programming language.
 
 ```aeon
 <"?xml"@{version = "1.0"}>
-<xml@{source = |XML|}(
+<xml(
   <person@{id = "42"}(
     <name("Alice")>,
     <active("true")>,
@@ -231,7 +231,7 @@ Target: the provisional `&LOG v1` scalar-record format.
 | Headerless externally versioned context | `requireHeader: false` | No UI option; header emitted |
 | Comma-separated scalar fields, varying field counts | Supported | Nonempty scalar record lists required |
 | Duplicate records and ordered records/fields | Preserved | Preserved |
-| AEON strings, numbers, booleans, nulls, symbols, applicable temporal and other scalar families | Validated by the pinned AEON 0.16 compiler | Supported within its scalar domain, without extra attributes/datatypes |
+| AEON strings, numbers, booleans, nulls, symbols, applicable temporal and other scalar families | Validated by the [pinned AEON Core compiler](../converters/format-adapters/alog-core/package.json) | Supported within its scalar domain, without extra attributes/datatypes |
 | LF/CRLF records and complete final record without newline | Supported | LF output |
 | Blank lines and ordinary line/block comments | Accepted; comments never merge physical lines | Not reconstructed |
 | UTF-8 byte chunks, bounded output batches and backpressure | Supported by `alogToAesStream` | Finite text output only |
