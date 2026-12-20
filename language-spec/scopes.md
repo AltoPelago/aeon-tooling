@@ -41,7 +41,11 @@ This document is the cross-editor reference for AEON token categories.
 | block doc comment | `comment.block.doc.aeon` |
 | annotation comment | `comment.line.annotation.aeon`, `comment.block.annotation.aeon` |
 | hint comment | `comment.line.hint.aeon`, `comment.block.inline-hint.aeon` |
-| reserved channels | `comment.line.reserved.*.aeon`, `comment.block.reserved.*.aeon` |
+| structure comment | `comment.line.structure.aeon`, `comment.block.structure.aeon` |
+| profile comment | `comment.line.profile.aeon`, `comment.block.profile.aeon` |
+| instructions comment | `comment.line.instructions.aeon`, `comment.block.instructions.aeon` |
+
+Scopes identify delimiters. A consuming format decides how to interpret the text.
 
 ## Doc Comment Markup
 

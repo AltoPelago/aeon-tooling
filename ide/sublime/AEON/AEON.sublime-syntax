@@ -34,11 +34,11 @@ contexts:
     - match: '//\?.*$'
       scope: comment.line.hint.aeon
     - match: '//\{.*$'
-      scope: comment.line.reserved.structure.aeon
+      scope: comment.line.structure.aeon
     - match: '//\[.*$'
-      scope: comment.line.reserved.profile.aeon
+      scope: comment.line.profile.aeon
     - match: '//\(.*$'
-      scope: comment.line.reserved.future.aeon
+      scope: comment.line.instructions.aeon
     - match: '//.*$'
       scope: comment.line.double-slash.aeon
     - match: '/#'
@@ -56,6 +56,27 @@ contexts:
       push:
         - meta_scope: comment.block.inline-hint.aeon
         - match: '\?/'
+          scope: punctuation.definition.comment.end.aeon
+          pop: true
+    - match: '/\{'
+      scope: punctuation.definition.comment.begin.aeon
+      push:
+        - meta_scope: comment.block.structure.aeon
+        - match: '\}/'
+          scope: punctuation.definition.comment.end.aeon
+          pop: true
+    - match: '/\['
+      scope: punctuation.definition.comment.begin.aeon
+      push:
+        - meta_scope: comment.block.profile.aeon
+        - match: '\]/'
+          scope: punctuation.definition.comment.end.aeon
+          pop: true
+    - match: '/\('
+      scope: punctuation.definition.comment.begin.aeon
+      push:
+        - meta_scope: comment.block.instructions.aeon
+        - match: '\)/'
           scope: punctuation.definition.comment.end.aeon
           pop: true
 

@@ -66,9 +66,9 @@
         { "name": "comment.line.annotation.aeon", "match": "//@.*$" },
         { "name": "comment.line.hint.aeon", "match": "//\\?.*$" },
         { "name": "comment.line.host.aeon", "match": "//!.*$" },
-        { "name": "comment.line.reserved.structure.aeon", "match": "//\\{.*$" },
-        { "name": "comment.line.reserved.profile.aeon", "match": "//\\[.*$" },
-        { "name": "comment.line.reserved.future.aeon", "match": "//\\(.*$" },
+        { "name": "comment.line.structure.aeon", "match": "//\\{.*$" },
+        { "name": "comment.line.profile.aeon", "match": "//\\[.*$" },
+        { "name": "comment.line.instructions.aeon", "match": "//\\(.*$" },
         { "name": "comment.line.double-slash.aeon", "match": "//.*$" },
         {
           "name": "comment.block.doc.aeon",
@@ -95,21 +95,21 @@
           "endCaptures": { "0": { "name": "punctuation.definition.comment.end.aeon" } }
         },
         {
-          "name": "comment.block.reserved.structure.aeon",
+          "name": "comment.block.structure.aeon",
           "begin": "/\\{",
           "end": "\\}/",
           "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.aeon" } },
           "endCaptures": { "0": { "name": "punctuation.definition.comment.end.aeon" } }
         },
         {
-          "name": "comment.block.reserved.profile.aeon",
+          "name": "comment.block.profile.aeon",
           "begin": "/\\[",
           "end": "\\]/",
           "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.aeon" } },
           "endCaptures": { "0": { "name": "punctuation.definition.comment.end.aeon" } }
         },
         {
-          "name": "comment.block.reserved.future.aeon",
+          "name": "comment.block.instructions.aeon",
           "begin": "/\\(",
           "end": "\\)/",
           "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.aeon" } },
