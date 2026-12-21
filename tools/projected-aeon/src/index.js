@@ -4,7 +4,7 @@ import { canonicalize } from '@altopelago/aeon-canonical';
 import {
   adaptTypeScriptAssignmentEventsToPortableAes, AEON_DOCUMENT_PROJECTION, assertDatatypeDescriptor,
   COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, extractMode, formatDatatypeDescriptor, formatPath, parseTelex,
-  LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION, reprojectHeaderCutoverRecords,
+  REVISED_HEADER_MAPPING_REVISION,
   validateHeaderCutoverRecords, validateTelexRecords,
 } from '@altopelago/aeon-aes';
 import { tokenize } from '@altopelago/aeon-lexer';
@@ -22,6 +22,7 @@ const revisedMapping = {
   inputMappingRevision: REVISED_HEADER_MAPPING_REVISION,
   routeMappingRevision: REVISED_HEADER_MAPPING_REVISION,
 };
+const legacyHeaderRoot = /^\$\.\[("(?:\\.|[^"\\])*")\]/u;
 const defaultRecords = readSource(canonicalize('').text, outputError).records;
 
 export function projectAeon(source, options) {
@@ -197,14 +198,30 @@ function readSource(source, code, option) {
       includeHeaders: true,
       headerFieldNames: new Set(compiled.header?.fields.keys()),
     });
-    const { records } = reprojectHeaderCutoverRecords(legacyRecords, {
-      sourceMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
-      targetMappingRevision: REVISED_HEADER_MAPPING_REVISION,
-    }, { profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION });
+    // Core has already validated this source. Remap its header records without
+    // imposing the portable Telex size limits on the source-only entry point.
+    const records = legacyRecords.map(reviseCompiledHeader);
     return { header: compiled.header, records };
   } catch (cause) {
     throw diagnosticError(code, cause, option);
   }
+}
+
+function reviseCompiledHeader(record) {
+  if (record.header === undefined) return record;
+  const match = legacyHeaderRoot.exec(record.header);
+  if (match === null) throw new Error('Core produced a header without a synthetic root');
+  const key = JSON.parse(match[1]);
+  if (typeof key !== 'string' || !key.startsWith('aeon:')) {
+    throw new Error('Core produced an invalid synthetic header root');
+  }
+  const member = key.slice('aeon:'.length);
+  return {
+    ...record,
+    header: '$' + formatPath({ segments: [{ type: 'member', key: member }] }) +
+      record.header.slice(match[0].length),
+    ...(record.kind === 'NodeLiteral' && match[0].length === record.header.length ? { tag: member } : {}),
+  };
 }
 
 function checkText(source, code = inputError) {

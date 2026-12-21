@@ -279,6 +279,15 @@ test('requires trusted mapping for portable headers and accepts either source sp
   })), diagnostic('PROJECT_MAPPING_REQUIRED'));
 });
 
+test('source projection retains its size boundary beyond the portable Telex event cap', () => {
+  const body = Array.from({ length: DEFAULT_TELEX_LIMITS.maxEvents + 1 },
+    (_, index) => `a${index} = 1`).join('\n');
+  for (const source of [body, `aeon:mode = "transport"\n${body}`]) {
+    const projected = projectAeon(source, { minimised: true });
+    assert.match(projected, /a100000=1\n$/u);
+  }
+});
+
 test('rejects source references that cross or bypass the header boundary', () => {
   const invalid = [
     ['aeon:version = 2\nref = ~["aeon:version"]', 'MISSING_REFERENCE_TARGET'],
