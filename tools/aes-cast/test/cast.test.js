@@ -146,6 +146,14 @@ test('checks the complete body profile at both entry points', () => {
     { code: 'CAST_UNSUPPORTED_PROFILE' });
   assert.throws(() => castTelex(encodeTelex([], { projection: 'aeon.document.v1' }), policy),
     { code: 'CAST_UNSUPPORTED_PROFILE' });
+  const header = { header: '$.mode', kind: 'StringLiteral', value: 'strict' };
+  assert.throws(() => castAes([header], policy), { code: 'CAST_INVALID_INPUT' });
+  assert.throws(() => castTelex(encodeTelex([header], {
+    projection: 'aeon.document.v1',
+  }), policy), { code: 'CAST_UNSUPPORTED_PROFILE' });
+  const quotedBody = string('$.["aeon:mode"]', 'body');
+  assert.deepEqual(castAes([quotedBody], policy), [quotedBody]);
+  assert.equal(castTelex(encodeTelex([quotedBody]), policy), encodeTelex([quotedBody]));
   assert.throws(() => castTelex('not telex', policy),
     { code: 'CAST_INVALID_INPUT', detailCode: 'TELEX_INVALID_PREAMBLE', line: 1 });
 });
@@ -169,7 +177,7 @@ test('validates decoded Unicode in canonical member paths', () => {
   assert.deepEqual(parseTelex(castTelex(encodeTelex(valid), policy)).records, castAes(valid, policy));
   const path = pathOf('member\ud800');
   const invalid = [string(path, 'value')];
-  const expected = { code: 'CAST_INVALID_INPUT', detailCode: 'AES_INVALID_UNICODE_SCALAR', field: 'path', path };
+  const expected = { code: 'CAST_INVALID_INPUT', detailCode: 'AES_INVALID_PATH', field: 'path', path };
   assert.throws(() => castAes(invalid, policy), expected);
   assert.throws(() => castTelex(encodeTelex(invalid), policy), expected);
 });

@@ -7,6 +7,7 @@ workspace=$(dirname -- "$tooling")
 packages="$workspace/aeon/implementations/typescript/packages"
 
 for directory in "$runner_dir" "$tooling" "$tooling/tools/projected-aeon" \
+  "$tooling/tools/aes-cast" \
   "$tooling/converters/format-adapters/alog-core" "$tooling/converters/format-adapters/yaml-core"; do
   npm ci --ignore-scripts --no-audit --no-fund --prefix "$directory"
 done
@@ -43,4 +44,5 @@ export NODE_OPTIONS="--test-reporter=$reporter"
 
 node --test "$runner_dir/strict-tap.test.mjs"
 npm --prefix "$tooling" run test:projected-aeon
+npm --prefix "$tooling/tools/aes-cast" test
 npm --prefix "$tooling" run test:adapters
