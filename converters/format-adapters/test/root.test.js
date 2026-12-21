@@ -9,7 +9,15 @@ import { xmlToAes, xmlToAeon, xmlToTelex } from '../xml-core/src/index.js';
 import { alogToAes, alogToAeon, alogToTelex } from '../alog-core/src/index.js';
 import { yamlToAes, yamlToAeon, yamlToTelex } from '../yaml-core/src/index.js';
 const coreUrl = new URL('../../../../aeon/implementations/typescript/packages/core/dist/index.js', import.meta.url);
+const aesUrl = new URL('../../../../aeon/implementations/typescript/packages/aes/dist/index.js', import.meta.url);
 const core = existsSync(coreUrl) ? await import(coreUrl.href) : null;
+const aes = existsSync(aesUrl) ? await import(aesUrl.href) : null;
+function revisedRecords(records) {
+  return aes.reprojectHeaderCutoverRecords(records, {
+    sourceMappingRevision: aes.LEGACY_HEADER_MAPPING_REVISION,
+    targetMappingRevision: aes.REVISED_HEADER_MAPPING_REVISION,
+  }, { profile: aes.COMPLETE_AES_PROFILE, projection: aes.AEON_DOCUMENT_PROJECTION }).records;
+}
 const cases = [
   ['JSON', '{"name":"Alice","":{"":1}}', '$.name', 'native', jsonToAes, jsonToAeon, jsonToTelex],
   ['JSON', '[]', '$.[""]', 'root', jsonToAes, jsonToAeon, jsonToTelex],
@@ -35,7 +43,7 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
   });
 
   test(label + ': Core body and document projections', {
-    skip: !core && 'Built sibling AEON Core unavailable',
+    skip: (!core || !aes) && 'Built sibling AEON Core/AES unavailable',
   }, () => {
     const expected = toTelex(input);
     for (const sourceMetadata of [true, false]) {
@@ -48,8 +56,9 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
       assert.deepEqual(provenance && Object.fromEntries(provenance.bindings.map(binding => [binding.key, binding.value.value])),
         sourceMetadata ? { mapping, source: format, ...(version && { version }) } : undefined);
       assert.equal(body.telex, expected);
-      assert.deepEqual(document.records.filter(record => 'path' in record), body.records);
-      assert.equal(document.records.some(record => record.header === '$.["aeon:provenance"]'), sourceMetadata);
+      const revised = revisedRecords(document.records);
+      assert.deepEqual(revised.filter(record => 'path' in record), body.records);
+      assert.equal(revised.some(record => record.header === '$.provenance'), sourceMetadata);
       assert.equal(document.compile.events.some(event =>
         event.sourcePlane === 'header' && event.normalizedPath === '$.<"aeon">.provenance.mapping'), sourceMetadata);
     }
@@ -57,7 +66,7 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
 }
 
 test('JSON provenance on and off preserves an authored body key and exact Telex', {
-  skip: !core && 'Built sibling AEON Core unavailable',
+  skip: (!core || !aes) && 'Built sibling AEON Core/AES unavailable',
 }, () => {
   const input = '{"aeon:provenance":"authored","label":"café"}';
   const path = '$.["aeon:provenance"]';
@@ -76,8 +85,9 @@ test('JSON provenance on and off preserves an authored body key and exact Telex'
     assert.deepEqual(body.records, expected);
     assert.equal(body.telex, expectedTelex);
     assert.equal(jsonToTelex(input, { sourceMetadata }), expectedTelex);
-    assert.deepEqual(document.records.filter(record => 'path' in record), expected);
-    assert.equal(document.records.some(record => record.header === path), sourceMetadata);
+    const revised = revisedRecords(document.records);
+    assert.deepEqual(revised.filter(record => 'path' in record), expected);
+    assert.equal(revised.some(record => record.header === '$.provenance'), sourceMetadata);
   }
 });
 

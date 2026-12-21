@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { createReadStream } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { DEFAULT_TELEX_LIMITS } from '@altopelago/aeon-aes';
+import { DEFAULT_TELEX_LIMITS, REVISED_HEADER_MAPPING_REVISION } from '@altopelago/aeon-aes';
 import { normalizeProjectionContract, projectAeon, projectTelex, ProjectionError } from '../src/index.js';
 
 const usage = `Usage: aeon-project [options] [input|-]
 
   --from aeon|telex              Input format (default: aeon)
+  --header-mapping-revision SHA   Trusted mapping for Telex document headers
   --ordered                      Apply reference-safe key ordering
   --minimised                    Remove optional whitespace
   --line-normalised              Normalize decoded string newlines to LF
@@ -21,6 +22,7 @@ try {
     allowPositionals: true,
     options: {
       from: { type: 'string', default: 'aeon' },
+      'header-mapping-revision': { type: 'string' },
       ordered: { type: 'boolean' },
       minimised: { type: 'boolean' },
       'line-normalised': { type: 'boolean' },
@@ -45,8 +47,16 @@ try {
     });
     const [path = '-'] = positionals;
     const source = await readInput(path === '-' ? process.stdin : createReadStream(path));
-    const project = values.from === 'telex' ? projectTelex : projectAeon;
-    process.stdout.write(project(source, contract));
+    if (values.from === 'aeon' && values['header-mapping-revision'] !== undefined) {
+      throw new ProjectionError('PROJECT_USAGE', '--header-mapping-revision requires --from telex');
+    }
+    if (values.from === 'telex' && values['header-mapping-revision'] !== undefined &&
+        values['header-mapping-revision'] !== REVISED_HEADER_MAPPING_REVISION) {
+      throw new ProjectionError('PROJECT_UNSUPPORTED_MAPPING', 'Only the revised v1 header mapping is supported');
+    }
+    process.stdout.write(values.from === 'telex'
+      ? projectTelex(source, contract, { inputMappingRevision: values['header-mapping-revision'] })
+      : projectAeon(source, contract));
   }
 } catch (error) {
   const { message, option, path, cause } = error;

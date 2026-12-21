@@ -4,12 +4,18 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   AEON_DOCUMENT_PROJECTION, COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, encodeTelex, parseTelex, PARTIAL_AES_PROFILE,
+  LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION, reprojectHeaderCutoverRecords,
 } from '@altopelago/aeon-aes';
 import { canonicalize } from '@altopelago/aeon-canonical';
 import { compileToTelex } from '@altopelago/aeon-core';
 import {
-  encodeProjectionContract, normalizeProjectionContract, projectAeon, projectAes, projectTelex, ProjectionError,
+  encodeProjectionContract, normalizeProjectionContract, projectAeon,
+  projectAes as projectAesRaw, projectTelex as projectTelexRaw, ProjectionError,
 } from '../src/index.js';
+
+const revisedContext = { inputMappingRevision: REVISED_HEADER_MAPPING_REVISION };
+const projectAes = (records, options) => projectAesRaw(records, options, revisedContext);
+const projectTelex = (source, options) => projectTelexRaw(source, options, revisedContext);
 
 function portable(source, options = {}) {
   const result = compileToTelex(source, {
@@ -18,7 +24,13 @@ function portable(source, options = {}) {
     ...options,
   });
   assert.deepEqual(result.compile.errors, []);
-  return result;
+  const { records } = reprojectHeaderCutoverRecords(result.records, {
+    sourceMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
+    targetMappingRevision: REVISED_HEADER_MAPPING_REVISION,
+  }, { profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION });
+  return { ...result, records, telex: encodeTelex(records, {
+    profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION,
+  }) };
 }
 
 function body(source) {
@@ -228,7 +240,7 @@ test('projects a colliding quoted body key separately from the header', () => {
   const collision = '$.["aeon:version"]';
   const { records, telex } = portable(structured);
   assert.equal(telex, portable(shorthand).telex);
-  assert.equal(records.find(record => record.header === collision)?.value, '2');
+  assert.equal(records.find(record => record.header === '$.version')?.value, '2');
   assert.equal(records.find(record => record.path === collision)?.value, '4');
   const bodyRecords = records.filter(record => record.path !== undefined);
   for (const options of [{}, { ordered: true, minimised: true, target_mode: 'strict' }]) {
@@ -237,7 +249,7 @@ test('projects a colliding quoted body key separately from the header', () => {
     assert.equal(projectAes(records, options), output);
     assert.equal(projectTelex(telex, options), output);
     const projected = portable(output).records;
-    assert.equal(projected.find(record => record.header === collision)?.value, '2');
+    assert.equal(projected.find(record => record.header === '$.version')?.value, '2');
     assert.equal(projected.find(record => record.path === collision)?.value, '4');
     assert.equal(projected.find(record => record.path === '$.aeon.version')?.value, '7');
     assert.equal(projected.find(record => record.path === '$.clone')?.value, collision);
@@ -246,6 +258,25 @@ test('projects a colliding quoted body key separately from the header', () => {
     assert.equal(bodyOutput, projectAeon(bodySource, options));
     assert.equal(portable(bodyOutput).records.find(record => record.path === collision)?.value, '4');
   }
+});
+
+test('requires trusted mapping for portable headers and accepts either source spelling', () => {
+  const shorthand = 'aeon:mode = "transport"\n"aeon:mode" = "body"';
+  const structured = 'aeon:header = { mode = "transport" }\n"aeon:mode" = "body"';
+  assert.equal(projectAeon(shorthand, { minimised: true }),
+    projectAeon(structured, { minimised: true }));
+  const revised = portable(structured);
+  assert.deepEqual(revised.records.map(record => record.header ?? record.path),
+    ['$.mode', '$.["aeon:mode"]']);
+  assert.equal(projectTelex(revised.telex), projectAes(revised.records));
+  const legacy = { header: '$.["aeon:mode"]', kind: 'StringLiteral', value: 'transport' };
+  assert.throws(() => projectAesRaw([legacy]), diagnostic('PROJECT_MAPPING_REQUIRED'));
+  assert.throws(() => projectAesRaw([legacy], {}, {
+    inputMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
+  }), diagnostic('PROJECT_UNSUPPORTED_MAPPING'));
+  assert.throws(() => projectTelexRaw(encodeTelex([legacy], {
+    projection: AEON_DOCUMENT_PROJECTION,
+  })), diagnostic('PROJECT_MAPPING_REQUIRED'));
 });
 
 test('rejects source references that cross or bypass the header boundary', () => {
@@ -320,7 +351,7 @@ test('reorders movable sibling subtrees without changing fixed list positions', 
 test('reorders attribute siblings and keeps colliding header and body records distinct', () => {
   const collision = '$.["aeon:version"]';
   const records = [
-    { header: collision, kind: 'NumberLiteral', value: '2' },
+    { header: '$.version', kind: 'NumberLiteral', value: '2' },
     { path: '$.owner', kind: 'NumberLiteral', value: '1' },
     { path: '$.owner.@.first', kind: 'PointerReference', value: '$.owner.@.last' },
     { path: '$.owner.@.last', kind: 'CloneReference', value: collision },
@@ -419,7 +450,7 @@ test('invalid Core and portable inputs fail explicitly', () => {
 });
 
 test('Telex checks its declared projection, header order, and provenance', () => {
-  const header = { header: '$.["aeon:label"]', kind: 'StringLiteral', value: 'label' };
+  const header = { header: '$.label', kind: 'StringLiteral', value: 'label' };
   const value = { path: '$.a', kind: 'NumberLiteral', value: '1' };
   const wire = encodeTelex([value]);
   const document = encodeTelex([header, value], { projection: AEON_DOCUMENT_PROJECTION });
@@ -473,6 +504,19 @@ test('CLI reads source and Telex, emits only the projection, and reports errors'
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, '');
   }
+  const document = portable('aeon:mode = "transport"\na = 1').telex;
+  const missingMapping = spawnSync(process.execPath, [cli, '--from', 'telex', '-'], {
+    input: document, encoding: 'utf8',
+  });
+  assert.equal(missingMapping.status, 1);
+  assert.equal(missingMapping.stdout, '');
+  assert.equal(JSON.parse(missingMapping.stderr).code, 'PROJECT_MAPPING_REQUIRED');
+  const mapped = spawnSync(process.execPath, [cli, '--from', 'telex',
+    '--header-mapping-revision', REVISED_HEADER_MAPPING_REVISION, '-'], {
+    input: document, encoding: 'utf8',
+  });
+  assert.equal(mapped.status, 0, mapped.stderr);
+  assert.equal(mapped.stdout, projectAeon('aeon:mode = "transport"\na = 1'));
   const malformed = spawnSync(process.execPath, [cli], { input: Buffer.from([0xff]), encoding: 'utf8' });
   assert.equal(malformed.status, 1);
   assert.equal(malformed.stdout, '');
