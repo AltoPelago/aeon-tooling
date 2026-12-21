@@ -12,7 +12,16 @@ const coreUrl = new URL('../../../../aeon/implementations/typescript/packages/co
 const aesUrl = new URL('../../../../aeon/implementations/typescript/packages/aes/dist/index.js', import.meta.url);
 const core = existsSync(coreUrl) ? await import(coreUrl.href) : null;
 const aes = existsSync(aesUrl) ? await import(aesUrl.href) : null;
+// The old published Core and the checkout under v1 cutover use different
+// header mappings. The provider revision comes from the compatibility lane,
+// never from an address that could name a literal header member.
+const providerMappingRevision = process.env.AEON_CORE_TELEX_HEADER_MAPPING_REVISION ?? aes?.LEGACY_HEADER_MAPPING_REVISION;
+if (aes && providerMappingRevision !== aes.LEGACY_HEADER_MAPPING_REVISION
+    && providerMappingRevision !== aes.REVISED_HEADER_MAPPING_REVISION) {
+  throw new TypeError('Unsupported AEON Core Telex header mapping revision');
+}
 function revisedRecords(records) {
+  if (providerMappingRevision === aes.REVISED_HEADER_MAPPING_REVISION) return records;
   return aes.reprojectHeaderCutoverRecords(records, {
     sourceMappingRevision: aes.LEGACY_HEADER_MAPPING_REVISION,
     targetMappingRevision: aes.REVISED_HEADER_MAPPING_REVISION,
