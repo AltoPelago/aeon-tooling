@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 import {
   AEON_DOCUMENT_PROJECTION, COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, encodeTelex, parseTelex, PARTIAL_AES_PROFILE,
   LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION, reprojectHeaderCutoverRecords,
+  adaptTypeScriptAssignmentEventsToPortableAes,
 } from '@altopelago/aeon-aes';
 import { canonicalize } from '@altopelago/aeon-canonical';
-import { compileToTelex } from '@altopelago/aeon-core';
+import { compile } from '@altopelago/aeon-core';
 import {
   encodeProjectionContract, normalizeProjectionContract, projectAeon,
   projectAes as projectAesRaw, projectTelex as projectTelexRaw, ProjectionError,
@@ -18,17 +19,23 @@ const projectAes = (records, options) => projectAesRaw(records, options, revised
 const projectTelex = (source, options) => projectTelexRaw(source, options, revisedContext);
 
 function portable(source, options = {}) {
-  const result = compileToTelex(source, {
-    includeHeaders: true,
-    compile: { emitAnnotations: false },
-    ...options,
+  // This test oracle must not assume which mapping Core's default Telex
+  // exporter uses while the providers move through the breaking v1 cutover.
+  const compiled = compile(source, {
+    emitAnnotations: false,
+    ...options.compile,
   });
-  assert.deepEqual(result.compile.errors, []);
-  const { records } = reprojectHeaderCutoverRecords(result.records, {
+  assert.deepEqual(compiled.errors, []);
+  const legacy = adaptTypeScriptAssignmentEventsToPortableAes(compiled.events, {
+    includeHeaders: true,
+    headerFieldNames: [...(compiled.header?.fields.keys() ?? [])],
+    ...(options.sourceBytes === undefined ? {} : { sourceBytes: options.sourceBytes }),
+  }).events;
+  const { records } = reprojectHeaderCutoverRecords(legacy, {
     sourceMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
     targetMappingRevision: REVISED_HEADER_MAPPING_REVISION,
   }, { profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION });
-  return { ...result, records, telex: encodeTelex(records, {
+  return { compile: compiled, records, telex: encodeTelex(records, {
     profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION,
   }) };
 }
