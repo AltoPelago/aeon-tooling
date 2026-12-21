@@ -2,7 +2,7 @@
 
 Apply a policy to complete, body-only portable AES (`aes.complete.v1`). The
 standalone CLI reads and emits Telex using the published AEON AES codec
-(0.19.0). The library
+(0.20.0). The library
 also works directly with portable AES event records admitted by that
 codec. An adapter, AEOS validator, or serializer can run before or after
 casting as needed.
@@ -105,6 +105,9 @@ const derivedTelex = castTelex(telexText, policy);
 ```
 
 Pass a policy object and an array of body event objects or a Telex string.
+`castAes` and `castTelex` reject document-header records and document
+projections. A quoted body key such as `"aeon:mode"` remains an ordinary
+`path=$.["aeon:mode"]` binding and can be cast like any other body key.
 An optional third argument with `limits` overrides the AES codec defaults.
 Byte and line limits apply to Telex input and output.
 Treat event objects as read-only. The returned event array shares unchanged
