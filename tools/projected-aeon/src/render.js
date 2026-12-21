@@ -49,7 +49,6 @@ export function renderRecords(records, { hasHeader, trimticks, repairReferenceOr
     const { record, parent, position, attribute } = node;
     if (parent === '$') {
       node.siblings = record.header === undefined ? body : header;
-      if (record.header !== undefined) node.key = node.key.slice('aeon:'.length);
       node.siblings.push(node);
       continue;
     }

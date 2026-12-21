@@ -1,7 +1,7 @@
 import { ProjectionError } from './contract.js';
 import { recordKey, recordPath, renderTrimtick } from './render.js';
 
-const modeHeader = '$.["aeon:mode"]';
+const modeHeader = '$.mode';
 // Reserved datatype names used by AEON Core 0.18.2. Core validates the
 // inferred descriptor against the emitted literal and mode.
 const reserved = new Set([

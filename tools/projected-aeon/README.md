@@ -2,7 +2,7 @@
 
 Projected AEON is an optional JavaScript library and command-line tool for the
 draft v1 projection contract. The default projection delegates to Canonical
-AEON 0.19.0 and produces its exact bytes.
+AEON 0.20.0 and produces its exact bytes.
 
 ## Run the CLI
 
@@ -12,6 +12,8 @@ Run these commands from the repository root with Node.js 20 or later.
 npm ci --ignore-scripts --prefix tools/projected-aeon
 node tools/projected-aeon/bin/aeon-project.js --ordered --minimised input.aeon
 node tools/projected-aeon/bin/aeon-project.js --from telex --line-normalised input.telex.aes
+# For a document stream with headers, add --header-mapping-revision with the
+# trusted revised v1 mapping SHA (see below).
 node tools/projected-aeon/bin/aeon-project.js --target-mode strict --lossy input.aeon
 npm run test:projected-aeon
 ```
@@ -34,9 +36,10 @@ const contractId = encodeProjectionContract(contract);
 ```
 
 - `projectAeon(source, contract)` reads AEON source.
-- `projectAes(records, contract)` reads complete portable AES record objects.
-- `projectTelex(source, contract)` reads complete Telex, including the
-  `aeon.document.v1` header projection.
+- `projectAes(records, contract, inputContext)` reads complete portable AES record objects
+  using the revised v1 header mapping (`header=$.mode`, for example).
+- `projectTelex(source, contract, inputContext)` reads complete Telex, including the
+  `aeon.document.v1` header projection under that mapping.
 - `normalizeProjectionContract(contract)` resolves and validates the contract.
 - `encodeProjectionContract(contract)` returns the fixed-order JSON identity
   with every default resolved.
@@ -49,12 +52,22 @@ provenance belonging to the original artifact. When a contract cannot be
 satisfied, the library throws a `ProjectionError` with a code and the option or
 AES path where available.
 
-AEON 0.19.0 requires source clones and pointers to target an earlier body
+For header-bearing portable input, `inputContext` must contain
+`inputMappingRevision: '197989f5f30a7181dd57f794f4ffdb96ea02a127'`,
+supplied from a trusted source outside the Telex document. The CLI accepts the
+same value through `--header-mapping-revision`. Body-only input needs no mapping
+revision. A missing or legacy revision fails before projection; an old synthetic
+address cannot be identified from its text alone because it can also name a
+literal header member under the revised mapping.
+
+AEON 0.20.0 requires source clones and pointers to target an earlier body
 binding. If `~["aeon:version"]` previously read a header field, replace the
 reference with an explicit value or add a prior body binding. Use explicit
 values for header fields that previously contained references. Complete AES
 and Telex document projections continue to carry header records separately
-from body records.
+from body records. A quoted body key such as `"aeon:mode"` remains
+`path=$.["aeon:mode"]`; the unquoted shorthand `aeon:mode` and the `mode`
+member of `aeon:header` both produce `header=$.mode`.
 
 Complete portable records can place a reference before its target. When this
 prevents source reconstruction, the projector visits sibling bindings in input

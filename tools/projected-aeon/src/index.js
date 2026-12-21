@@ -4,7 +4,8 @@ import { canonicalize } from '@altopelago/aeon-canonical';
 import {
   adaptTypeScriptAssignmentEventsToPortableAes, AEON_DOCUMENT_PROJECTION, assertDatatypeDescriptor,
   COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, extractMode, formatDatatypeDescriptor, formatPath, parseTelex,
-  validateTelexRecords,
+  REVISED_HEADER_MAPPING_REVISION,
+  validateHeaderCutoverRecords, validateTelexRecords,
 } from '@altopelago/aeon-aes';
 import { tokenize } from '@altopelago/aeon-lexer';
 import { parse } from '@altopelago/aeon-parser';
@@ -17,6 +18,11 @@ export { encodeProjectionContract, normalizeProjectionContract, ProjectionError 
 const coreOptions = { emitAnnotations: false };
 const inputError = 'PROJECT_INVALID_INPUT';
 const outputError = 'PROJECT_UNREPRESENTABLE';
+const revisedMapping = {
+  inputMappingRevision: REVISED_HEADER_MAPPING_REVISION,
+  routeMappingRevision: REVISED_HEADER_MAPPING_REVISION,
+};
+const legacyHeaderRoot = /^\$\.\[("(?:\\.|[^"\\])*")\]/u;
 const defaultRecords = readSource(canonicalize('').text, outputError).records;
 
 export function projectAeon(source, options) {
@@ -24,7 +30,7 @@ export function projectAeon(source, options) {
 }
 
 /** Project complete portable AES event objects, including the optional header plane. */
-export function projectAes(records, options) {
+export function projectAes(records, options, inputContext) {
   const contract = normalizeProjectionContract(options);
   if (!Array.isArray(records)) {
     throw new ProjectionError(inputError, 'Expected an array of portable AES record objects');
@@ -50,11 +56,12 @@ export function projectAes(records, options) {
       }
     }
   }
+  requireRevisedMapping(hasHeader, inputContext);
   validatePortable(records, hasHeader ? AEON_DOCUMENT_PROJECTION : null);
   return projectPortable(records, hasHeader, contract);
 }
 
-export function projectTelex(source, options) {
+export function projectTelex(source, options, inputContext) {
   const contract = normalizeProjectionContract(options);
   checkText(source);
   let parsed;
@@ -66,13 +73,36 @@ export function projectTelex(source, options) {
   if (parsed.profile !== COMPLETE_AES_PROFILE) {
     throw new ProjectionError('PROJECT_UNSUPPORTED_PROFILE', 'Projection requires complete AES');
   }
+  const hasHeader = parsed.records.some(record => record.header !== undefined);
+  requireRevisedMapping(hasHeader, inputContext);
   validatePortable(parsed.records, parsed.projection);
-  return projectPortable(parsed.records, parsed.records.some(record => record.header !== undefined), contract);
+  return projectPortable(parsed.records, hasHeader, contract);
+}
+
+function requireRevisedMapping(hasHeader, context) {
+  if (!hasHeader) return;
+  const revision = context?.inputMappingRevision;
+  if (revision == null) {
+    throw new ProjectionError('PROJECT_MAPPING_REQUIRED',
+      'Header-bearing portable input requires a trusted mapping revision');
+  }
+  if (revision !== REVISED_HEADER_MAPPING_REVISION) {
+    throw new ProjectionError('PROJECT_UNSUPPORTED_MAPPING',
+      'Only the revised v1 header mapping is supported');
+  }
 }
 
 function validatePortable(records, projection) {
-  const { valid, diagnostics } = validateTelexRecords(records, { profile: COMPLETE_AES_PROFILE, projection });
-  if (!valid) throw diagnosticError(inputError, diagnostics[0]);
+  // Body-only diagnostics retain the original path-bearing AES envelope.
+  if (projection === null) {
+    const { valid, diagnostics } = validateTelexRecords(records, { profile: COMPLETE_AES_PROFILE });
+    if (!valid) throw diagnosticError(inputError, diagnostics[0]);
+  }
+  try {
+    validateHeaderCutoverRecords(records, revisedMapping, { profile: COMPLETE_AES_PROFILE, projection });
+  } catch (cause) {
+    throw diagnosticError(inputError, cause);
+  }
 }
 
 function projectPortable(records, hasHeader, contract) {
@@ -164,14 +194,34 @@ function compileSource(source, code, option) {
 function readSource(source, code, option) {
   const compiled = compileSource(source, code, option);
   try {
-    const { events: records } = adaptTypeScriptAssignmentEventsToPortableAes(compiled.events, {
+    const { events: legacyRecords } = adaptTypeScriptAssignmentEventsToPortableAes(compiled.events, {
       includeHeaders: true,
       headerFieldNames: new Set(compiled.header?.fields.keys()),
     });
+    // Core has already validated this source. Remap its header records without
+    // imposing the portable Telex size limits on the source-only entry point.
+    const records = legacyRecords.map(reviseCompiledHeader);
     return { header: compiled.header, records };
   } catch (cause) {
     throw diagnosticError(code, cause, option);
   }
+}
+
+function reviseCompiledHeader(record) {
+  if (record.header === undefined) return record;
+  const match = legacyHeaderRoot.exec(record.header);
+  if (match === null) throw new Error('Core produced a header without a synthetic root');
+  const key = JSON.parse(match[1]);
+  if (typeof key !== 'string' || !key.startsWith('aeon:')) {
+    throw new Error('Core produced an invalid synthetic header root');
+  }
+  const member = key.slice('aeon:'.length);
+  return {
+    ...record,
+    header: '$' + formatPath({ segments: [{ type: 'member', key: member }] }) +
+      record.header.slice(match[0].length),
+    ...(record.kind === 'NodeLiteral' && match[0].length === record.header.length ? { tag: member } : {}),
+  };
 }
 
 function checkText(source, code = inputError) {
@@ -208,7 +258,7 @@ function collectTrimticks(document) {
     }
   }
   for (const binding of document.header?.bindings ?? []) {
-    walkBinding(binding, 'header:$' + memberKey('aeon:' + binding.key));
+    walkBinding(binding, 'header:$' + memberKey(binding.key));
   }
   for (const binding of document.bindings) {
     walkBinding(binding, 'body:$' + memberKey(binding.key));
