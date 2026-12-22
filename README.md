@@ -37,7 +37,7 @@ origins and verification scope.
 
 ## Validation
 
-The [AEON 0.19.0 compatibility workflow](.github/workflows/aeon-compatibility.yml)
+The [AEON 0.20.0 compatibility workflow](.github/workflows/aeon-compatibility.yml)
 runs the Projected AEON and format-adapter suites on pull requests to
 `main`, pushes to `main`, and manual runs. It replays the checked-in ASP
 Telex fixture, checks cycle and fixed-list forward-reference errors, and
@@ -48,7 +48,9 @@ To run the job locally, put Tooling and the AES, SANSA, and Aeonite CTS
 checkouts from the workflow side by side in a disposable workspace. Then
 run `bash aeon-tooling/scripts/ci/aeon-compatibility/run.sh` with Node.js
 24.22.2. The runner installs the locked npm packages and prepares the
-sibling AEON package layout.
+sibling AEON package layout. Later adapter runs recognize the locked
+Core fixture by its installation path. Other sibling builds use the canonical
+mapping unless you explicitly set `AEON_CORE_TELEX_HEADER_MAPPING_REVISION`.
 
 ```sh
 npm run test
