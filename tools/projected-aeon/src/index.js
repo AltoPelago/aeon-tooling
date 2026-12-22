@@ -10,7 +10,7 @@ import {
 import { tokenize } from '@altopelago/aeon-lexer';
 import { parse } from '@altopelago/aeon-parser';
 import { normalizeProjectionContract, ProjectionError } from './contract.js';
-import { minimise, recordKey, recordPath, renderRecords } from './render.js';
+import { assertHeaderOrder, minimise, recordKey, recordPath, renderRecords } from './render.js';
 import { inferDatatypes, portableTrimticks, transformRecords } from './transform.js';
 
 export { encodeProjectionContract, normalizeProjectionContract, ProjectionError } from './contract.js';
@@ -103,6 +103,7 @@ function validatePortable(records, projection) {
   } catch (cause) {
     throw diagnosticError(inputError, cause);
   }
+  if (projection === AEON_DOCUMENT_PROJECTION) assertHeaderOrder(records);
 }
 
 function projectPortable(records, hasHeader, contract) {

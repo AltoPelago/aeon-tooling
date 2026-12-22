@@ -486,6 +486,25 @@ test('Telex checks its declared projection, header order, and provenance', () =>
   }
 });
 
+test('portable headers must follow preorder before rendering can regroup them', () => {
+  for (const paths of [
+    ['$.a', '$.b', '$.a.c'],
+    ['$.a.c', '$.a'],
+    ['$.a', '$.a.c', '$.a.@.tag'],
+    ['$.list', '$.list[1]', '$.list[0]'],
+  ]) {
+    const records = paths.map(header => ({ header, kind: header === '$.list' ? 'ListNode' : 'ObjectNode' }));
+    const wire = 'telex.aes=1\nprojection=aeon.document.v1\n\n' +
+      records.map(({ header, kind }) => 'header=' + header + '\nkind=' + kind + '\n').join('\n');
+    for (const run of [() => projectAes(records), () => projectTelex(wire)]) {
+      assert.throws(run, error => error instanceof ProjectionError &&
+        error.code === 'PROJECT_INVALID_INPUT' && error.cause.code === 'AES_HEADER_ORDER');
+    }
+  }
+  const records = ['$.["a.b"]', '$.["a.b"].c', '$.b'].map(header => ({ header, kind: 'ObjectNode' }));
+  assert.equal(projectAes(records), projectTelex(encodeTelex(records, { projection: AEON_DOCUMENT_PROJECTION })));
+});
+
 test('native AES rejects oversized record arrays before inspecting the first record', () => {
   const oversized = new Array(DEFAULT_TELEX_LIMITS.maxEvents + 1);
   let reads = 0;

@@ -39,6 +39,26 @@ function splitPath(path) {
   };
 }
 
+// AES 0.20 validates parents across the whole plane. Check the active
+// ancestry too, before rendering can regroup an invalid portable sequence.
+export function assertHeaderOrder(records) {
+  const open = [];
+  for (const { header } of records) {
+    if (header === undefined) break;
+    const node = splitPath(header);
+    const owner = open[node.depth - 2];
+    const previous = open[node.depth - 1];
+    if (node.depth > 1 && (owner?.path !== node.parent ||
+        (node.attribute && previous && !previous.attribute) ||
+        (node.position !== undefined && previous?.position !== undefined && node.position <= previous.position))) {
+      const cause = { code: 'AES_HEADER_ORDER', path: header, message: 'Header records must follow depth-first preorder' };
+      throw new ProjectionError('PROJECT_INVALID_INPUT', cause.message, { cause, path: header });
+    }
+    open.length = node.depth - 1;
+    open.push({ ...node, path: header });
+  }
+}
+
 export function renderRecords(records, { hasHeader, trimticks, repairReferenceOrder = false }) {
   const header = [];
   const body = [];
