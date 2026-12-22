@@ -29,7 +29,7 @@ full editor presentation, evaluation or installed-artifact acceptance.
 ## Published stable integration
 
 The browser highlighter and lexer use published AEON `0.18.1` packages.
-The ALOG compiler and Projected AEON use published `0.19.0` packages.
+The ALOG compiler and Projected AEON use published `0.20.0` packages.
 Run `npm ci --ignore-scripts` at the root and
 `npm run install:adapters` for the separate adapter graphs. See
 [release integration](RELEASING.md#published-stable-registry-inputs) for the package
