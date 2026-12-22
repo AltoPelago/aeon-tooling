@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createReadStream } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { DEFAULT_TELEX_LIMITS, REVISED_HEADER_MAPPING_REVISION } from '@altopelago/aeon-aes';
+import { DEFAULT_TELEX_LIMITS, CANONICAL_HEADER_MAPPING_REVISION } from '@altopelago/aeon-aes';
 import { normalizeProjectionContract, projectAeon, projectTelex, ProjectionError } from '../src/index.js';
 
 const usage = `Usage: aeon-project [options] [input|-]
@@ -51,8 +51,8 @@ try {
       throw new ProjectionError('PROJECT_USAGE', '--header-mapping-revision requires --from telex');
     }
     if (values.from === 'telex' && values['header-mapping-revision'] !== undefined &&
-        values['header-mapping-revision'] !== REVISED_HEADER_MAPPING_REVISION) {
-      throw new ProjectionError('PROJECT_UNSUPPORTED_MAPPING', 'Only the revised v1 header mapping is supported');
+        values['header-mapping-revision'] !== CANONICAL_HEADER_MAPPING_REVISION) {
+      throw new ProjectionError('PROJECT_UNSUPPORTED_MAPPING', 'Only the canonical v1 header mapping is supported');
     }
     process.stdout.write(values.from === 'telex'
       ? projectTelex(source, contract, { inputMappingRevision: values['header-mapping-revision'] })

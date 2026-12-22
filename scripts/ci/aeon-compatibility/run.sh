@@ -32,6 +32,9 @@ for package in aes canonical core finalize sdk aeos; do
 done
 
 export AEONITE_CTS_ROOT="$workspace/aeonite-cts/cts"
+# Published Core 0.20.0 emits the historical mapping. Keep this compatibility
+# fixture explicit so tests against current sibling builds read canonical records.
+export AEON_CORE_TELEX_HEADER_MAPPING_REVISION=7a38fe417835c107e5a0539062120fdccb379bff
 export AEON_CORE_MODULE="$packages/core/dist/index.js"
 export SANSA_AEON_CORE_MODULE="$AEON_CORE_MODULE"
 export SANSA_AEON_AES_MODULE="$packages/aes/dist/index.js"

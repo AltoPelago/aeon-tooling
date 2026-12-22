@@ -15,16 +15,16 @@ const aes = existsSync(aesUrl) ? await import(aesUrl.href) : null;
 // The old published Core and the checkout under v1 cutover use different
 // header mappings. The provider revision comes from the compatibility lane,
 // never from an address that could name a literal header member.
-const providerMappingRevision = process.env.AEON_CORE_TELEX_HEADER_MAPPING_REVISION ?? aes?.LEGACY_HEADER_MAPPING_REVISION;
+const providerMappingRevision = process.env.AEON_CORE_TELEX_HEADER_MAPPING_REVISION ?? aes?.CANONICAL_HEADER_MAPPING_REVISION;
 if (aes && providerMappingRevision !== aes.LEGACY_HEADER_MAPPING_REVISION
-    && providerMappingRevision !== aes.REVISED_HEADER_MAPPING_REVISION) {
+    && providerMappingRevision !== aes.CANONICAL_HEADER_MAPPING_REVISION) {
   throw new TypeError('Unsupported AEON Core Telex header mapping revision');
 }
 function revisedRecords(records) {
-  if (providerMappingRevision === aes.REVISED_HEADER_MAPPING_REVISION) return records;
+  if (providerMappingRevision === aes.CANONICAL_HEADER_MAPPING_REVISION) return records;
   return aes.reprojectHeaderCutoverRecords(records, {
     sourceMappingRevision: aes.LEGACY_HEADER_MAPPING_REVISION,
-    targetMappingRevision: aes.REVISED_HEADER_MAPPING_REVISION,
+    targetMappingRevision: aes.CANONICAL_HEADER_MAPPING_REVISION,
   }, { profile: aes.COMPLETE_AES_PROFILE, projection: aes.AEON_DOCUMENT_PROJECTION }).records;
 }
 const cases = [

@@ -4,7 +4,7 @@ import { canonicalize } from '@altopelago/aeon-canonical';
 import {
   adaptTypeScriptAssignmentEventsToPortableAes, AEON_DOCUMENT_PROJECTION, assertDatatypeDescriptor,
   COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, extractMode, formatDatatypeDescriptor, formatPath, parseTelex,
-  REVISED_HEADER_MAPPING_REVISION,
+  CANONICAL_HEADER_MAPPING_REVISION,
   validateHeaderCutoverRecords, validateTelexRecords,
 } from '@altopelago/aeon-aes';
 import { tokenize } from '@altopelago/aeon-lexer';
@@ -18,9 +18,9 @@ export { encodeProjectionContract, normalizeProjectionContract, ProjectionError 
 const coreOptions = { emitAnnotations: false };
 const inputError = 'PROJECT_INVALID_INPUT';
 const outputError = 'PROJECT_UNREPRESENTABLE';
-const revisedMapping = {
-  inputMappingRevision: REVISED_HEADER_MAPPING_REVISION,
-  routeMappingRevision: REVISED_HEADER_MAPPING_REVISION,
+const canonicalMapping = {
+  inputMappingRevision: CANONICAL_HEADER_MAPPING_REVISION,
+  routeMappingRevision: CANONICAL_HEADER_MAPPING_REVISION,
 };
 const legacyHeaderRoot = /^\$\.\[("(?:\\.|[^"\\])*")\]/u;
 const defaultRecords = readSource(canonicalize('').text, outputError).records;
@@ -56,7 +56,7 @@ export function projectAes(records, options, inputContext) {
       }
     }
   }
-  requireRevisedMapping(hasHeader, inputContext);
+  requireCanonicalMapping(hasHeader, inputContext);
   validatePortable(records, hasHeader ? AEON_DOCUMENT_PROJECTION : null);
   return projectPortable(records, hasHeader, contract);
 }
@@ -74,21 +74,21 @@ export function projectTelex(source, options, inputContext) {
     throw new ProjectionError('PROJECT_UNSUPPORTED_PROFILE', 'Projection requires complete AES');
   }
   const hasHeader = parsed.records.some(record => record.header !== undefined);
-  requireRevisedMapping(hasHeader, inputContext);
+  requireCanonicalMapping(hasHeader, inputContext);
   validatePortable(parsed.records, parsed.projection);
   return projectPortable(parsed.records, hasHeader, contract);
 }
 
-function requireRevisedMapping(hasHeader, context) {
+function requireCanonicalMapping(hasHeader, context) {
   if (!hasHeader) return;
   const revision = context?.inputMappingRevision;
   if (revision == null) {
     throw new ProjectionError('PROJECT_MAPPING_REQUIRED',
       'Header-bearing portable input requires a trusted mapping revision');
   }
-  if (revision !== REVISED_HEADER_MAPPING_REVISION) {
+  if (revision !== CANONICAL_HEADER_MAPPING_REVISION) {
     throw new ProjectionError('PROJECT_UNSUPPORTED_MAPPING',
-      'Only the revised v1 header mapping is supported');
+      'Only the canonical v1 header mapping is supported');
   }
 }
 
@@ -99,7 +99,7 @@ function validatePortable(records, projection) {
     if (!valid) throw diagnosticError(inputError, diagnostics[0]);
   }
   try {
-    validateHeaderCutoverRecords(records, revisedMapping, { profile: COMPLETE_AES_PROFILE, projection });
+    validateHeaderCutoverRecords(records, canonicalMapping, { profile: COMPLETE_AES_PROFILE, projection });
   } catch (cause) {
     throw diagnosticError(inputError, cause);
   }
