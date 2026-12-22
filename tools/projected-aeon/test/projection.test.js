@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   AEON_DOCUMENT_PROJECTION, COMPLETE_AES_PROFILE, DEFAULT_TELEX_LIMITS, encodeTelex, parseTelex, PARTIAL_AES_PROFILE,
-  LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION, reprojectHeaderCutoverRecords,
+  LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION, CANONICAL_HEADER_MAPPING_REVISION, reprojectHeaderCutoverRecords,
   adaptTypeScriptAssignmentEventsToPortableAes,
 } from '@altopelago/aeon-aes';
 import { canonicalize } from '@altopelago/aeon-canonical';
@@ -14,9 +14,9 @@ import {
   projectAes as projectAesRaw, projectTelex as projectTelexRaw, ProjectionError,
 } from '../src/index.js';
 
-const revisedContext = { inputMappingRevision: REVISED_HEADER_MAPPING_REVISION };
-const projectAes = (records, options) => projectAesRaw(records, options, revisedContext);
-const projectTelex = (source, options) => projectTelexRaw(source, options, revisedContext);
+const canonicalContext = { inputMappingRevision: CANONICAL_HEADER_MAPPING_REVISION };
+const projectAes = (records, options) => projectAesRaw(records, options, canonicalContext);
+const projectTelex = (source, options) => projectTelexRaw(source, options, canonicalContext);
 
 function portable(source, options = {}) {
   // This test oracle must not assume which mapping Core's default Telex
@@ -33,7 +33,7 @@ function portable(source, options = {}) {
   }).events;
   const { records } = reprojectHeaderCutoverRecords(legacy, {
     sourceMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
-    targetMappingRevision: REVISED_HEADER_MAPPING_REVISION,
+    targetMappingRevision: CANONICAL_HEADER_MAPPING_REVISION,
   }, { profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION });
   return { compile: compiled, records, telex: encodeTelex(records, {
     profile: COMPLETE_AES_PROFILE, projection: AEON_DOCUMENT_PROJECTION,
@@ -278,9 +278,10 @@ test('requires trusted mapping for portable headers and accepts either source sp
   assert.equal(projectTelex(revised.telex), projectAes(revised.records));
   const legacy = { header: '$.["aeon:mode"]', kind: 'StringLiteral', value: 'transport' };
   assert.throws(() => projectAesRaw([legacy]), diagnostic('PROJECT_MAPPING_REQUIRED'));
-  assert.throws(() => projectAesRaw([legacy], {}, {
-    inputMappingRevision: LEGACY_HEADER_MAPPING_REVISION,
-  }), diagnostic('PROJECT_UNSUPPORTED_MAPPING'));
+  for (const inputMappingRevision of [LEGACY_HEADER_MAPPING_REVISION, REVISED_HEADER_MAPPING_REVISION]) {
+    assert.throws(() => projectAesRaw([legacy], {}, { inputMappingRevision }),
+      diagnostic('PROJECT_UNSUPPORTED_MAPPING'));
+  }
   assert.throws(() => projectTelexRaw(encodeTelex([legacy], {
     projection: AEON_DOCUMENT_PROJECTION,
   })), diagnostic('PROJECT_MAPPING_REQUIRED'));
@@ -485,6 +486,25 @@ test('Telex checks its declared projection, header order, and provenance', () =>
   }
 });
 
+test('portable headers must follow preorder before rendering can regroup them', () => {
+  for (const paths of [
+    ['$.a', '$.b', '$.a.c'],
+    ['$.a.c', '$.a'],
+    ['$.a', '$.a.c', '$.a.@.tag'],
+    ['$.list', '$.list[1]', '$.list[0]'],
+  ]) {
+    const records = paths.map(header => ({ header, kind: header === '$.list' ? 'ListNode' : 'ObjectNode' }));
+    const wire = 'telex.aes=1\nprojection=aeon.document.v1\n\n' +
+      records.map(({ header, kind }) => 'header=' + header + '\nkind=' + kind + '\n').join('\n');
+    for (const run of [() => projectAes(records), () => projectTelex(wire)]) {
+      assert.throws(run, error => error instanceof ProjectionError &&
+        error.code === 'PROJECT_INVALID_INPUT' && error.cause.code === 'AES_HEADER_ORDER');
+    }
+  }
+  const records = ['$.["a.b"]', '$.["a.b"].c', '$.b'].map(header => ({ header, kind: 'ObjectNode' }));
+  assert.equal(projectAes(records), projectTelex(encodeTelex(records, { projection: AEON_DOCUMENT_PROJECTION })));
+});
+
 test('native AES rejects oversized record arrays before inspecting the first record', () => {
   const oversized = new Array(DEFAULT_TELEX_LIMITS.maxEvents + 1);
   let reads = 0;
@@ -528,7 +548,7 @@ test('CLI reads source and Telex, emits only the projection, and reports errors'
   assert.equal(missingMapping.stdout, '');
   assert.equal(JSON.parse(missingMapping.stderr).code, 'PROJECT_MAPPING_REQUIRED');
   const mapped = spawnSync(process.execPath, [cli, '--from', 'telex',
-    '--header-mapping-revision', REVISED_HEADER_MAPPING_REVISION, '-'], {
+    '--header-mapping-revision', CANONICAL_HEADER_MAPPING_REVISION, '-'], {
     input: document, encoding: 'utf8',
   });
   assert.equal(mapped.status, 0, mapped.stderr);

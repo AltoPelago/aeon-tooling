@@ -13,7 +13,7 @@ npm ci --ignore-scripts --prefix tools/projected-aeon
 node tools/projected-aeon/bin/aeon-project.js --ordered --minimised input.aeon
 node tools/projected-aeon/bin/aeon-project.js --from telex --line-normalised input.telex.aes
 # For a document stream with headers, add --header-mapping-revision with the
-# trusted revised v1 mapping SHA (see below).
+# trusted canonical v1 mapping SHA (see below).
 node tools/projected-aeon/bin/aeon-project.js --target-mode strict --lossy input.aeon
 npm run test:projected-aeon
 ```
@@ -37,7 +37,7 @@ const contractId = encodeProjectionContract(contract);
 
 - `projectAeon(source, contract)` reads AEON source.
 - `projectAes(records, contract, inputContext)` reads complete portable AES record objects
-  using the revised v1 header mapping (`header=$.mode`, for example).
+  using the canonical v1 header mapping (`header=$.mode`, for example).
 - `projectTelex(source, contract, inputContext)` reads complete Telex, including the
   `aeon.document.v1` header projection under that mapping.
 - `normalizeProjectionContract(contract)` resolves and validates the contract.
@@ -53,12 +53,12 @@ satisfied, the library throws a `ProjectionError` with a code and the option or
 AES path where available.
 
 For header-bearing portable input, `inputContext` must contain
-`inputMappingRevision: '197989f5f30a7181dd57f794f4ffdb96ea02a127'`,
+`inputMappingRevision: '08397dcbd5a77ab3357906befac4757b9c07496e'`,
 supplied from a trusted source outside the Telex document. The CLI accepts the
 same value through `--header-mapping-revision`. Body-only input needs no mapping
-revision. A missing or legacy revision fails before projection; an old synthetic
+revision. A missing, proposal or legacy revision fails before projection. An old synthetic
 address cannot be identified from its text alone because it can also name a
-literal header member under the revised mapping.
+literal header member under the canonical mapping.
 
 AEON 0.20.0 requires source clones and pointers to target an earlier body
 binding. If `~["aeon:version"]` previously read a header field, replace the
