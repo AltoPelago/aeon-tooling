@@ -44,7 +44,7 @@ text, semantic comments and explicit scalar annotations are rejected.
 `requireHeader: false` is an explicit external-version-context option.
 
 The parser delegates scalar validation and portable projection to AEON Core
-`0.19.0` from the public npm registry. The adapter emits empty wrapper keys
+`0.21.0` from the public npm registry. The adapter emits empty wrapper keys
 directly as portable AES. The broader format adapter integration checks use
 built sibling repositories as described in the setup instructions.
 

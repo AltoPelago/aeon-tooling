@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { jsonToAes, jsonToAeon, jsonToTelex } from '../json-core/src/index.js';
@@ -12,15 +12,9 @@ const coreUrl = new URL('../../../../aeon/implementations/typescript/packages/co
 const aesUrl = new URL('../../../../aeon/implementations/typescript/packages/aes/dist/index.js', import.meta.url);
 const core = existsSync(coreUrl) ? await import(coreUrl.href) : null;
 const aes = existsSync(aesUrl) ? await import(aesUrl.href) : null;
-// The old published Core and the checkout under v1 cutover use different
-// header mappings. The provider revision comes from the compatibility lane,
-// never from an address that could name a literal header member.
-// run.sh leaves sibling links in place after its environment expires. Match
-// only the exact Core installation from the locked compatibility workspace.
-const publishedCore = new URL('../../../scripts/ci/aeon-compatibility/node_modules/@altopelago/aeon-core/dist/index.js', import.meta.url);
-const usesFixture = core && existsSync(publishedCore) && realpathSync(coreUrl) === realpathSync(publishedCore);
+// The published fixture and current sibling builds both emit canonical headers.
 const providerMappingRevision = process.env.AEON_CORE_TELEX_HEADER_MAPPING_REVISION
-  ?? (usesFixture ? aes?.LEGACY_HEADER_MAPPING_REVISION : aes?.CANONICAL_HEADER_MAPPING_REVISION);
+  ?? aes?.CANONICAL_HEADER_MAPPING_REVISION;
 if (aes && providerMappingRevision !== aes.LEGACY_HEADER_MAPPING_REVISION
     && providerMappingRevision !== aes.CANONICAL_HEADER_MAPPING_REVISION) {
   throw new TypeError('Unsupported AEON Core Telex header mapping revision');
