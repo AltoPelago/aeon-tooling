@@ -35,11 +35,11 @@ row accepted until the required evidence for its exact combination is retained.
 
 ## Published stable registry inputs
 
-The browser highlighter and lexer pin public AEON npm `0.18.1` from the
-[signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/47342639302).
+The browser highlighter and lexer pin public AEON npm `0.21.0` from the
+[signed TypeScript release](https://github.com/AltoPelago/aeon/actions/runs/51108385563).
 The web component pins the same highlighter for standalone installation.
 ALOG, Projected AEON, and the adapter CI runtime pin the
-[AEON 0.19.0 registry packages](https://www.npmjs.com/package/@altopelago/aeon-core/v/0.19.0)
+[AEON 0.21.0 registry packages](https://www.npmjs.com/package/@altopelago/aeon-core/v/0.21.0)
 and resolve SANSA `0.17.0`. The lockfiles record the tarballs and their integrity
 values.
 
