@@ -8,7 +8,7 @@ scope: source.aeon
 contexts:
   main:
     - include: comments
-    - match: '(?<!\S):(?=[A-Za-z_\x27\x22<])'
+    - match: '(?<![^\s,]):(?=[A-Za-z_\x27\x22<\s/]|$)'
       scope: punctuation.definition.header.aeon
     - include: directives
     - include: node-literals

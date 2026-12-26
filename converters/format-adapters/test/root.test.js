@@ -191,6 +191,15 @@ test('explicit root mapping supports AEOS constraints and SANSA empty-member que
   assert.equal(result.results[0].value.bindings[0].value, 'Alice');
 });
 
+if (candidate) test('candidate output counts generated fields before reading any over-limit body slot', async () => {
+  const { aesToAeon } = await import('../toml-core/src/aeon.js');
+  for (const includeHeader of [false, true]) {
+    const records = new Array(includeHeader ? 99_998 : 100_001);
+    Object.defineProperty(records, 0, { get() { throw new Error('read past budget'); } });
+    assert.throws(() => aesToAeon(records, { aeonTarget: 'header-prose', canonical, includeHeader }), /AES_LIMIT_EXCEEDED/);
+  }
+});
+
 if (candidate) test('candidate output preserves prose identity, descriptor absence and literal payload keys', async () => {
   const { aesToAeon } = await import('../json-core/src/aeon.js');
   const options = { aeonTarget: 'header-prose', canonical, includeHeader: false };

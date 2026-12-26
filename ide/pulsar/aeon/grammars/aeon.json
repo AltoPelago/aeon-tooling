@@ -7,7 +7,7 @@
   "patterns": [
     { "include": "#shebang" },
     { "include": "#comments" },
-    { "name": "punctuation.definition.header.aeon", "match": "(?<!\\S):(?=[A-Za-z_\\x27\\x22<])" },
+    { "name": "punctuation.definition.header.aeon", "match": "(?<![^\\s,]):(?=[A-Za-z_\\x27\\x22<\\s/]|$)" },
     { "include": "#directives" },
     { "include": "#node-literals" },
     { "include": "#attributes" },

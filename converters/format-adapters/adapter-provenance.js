@@ -37,9 +37,6 @@ export function renderCandidateDocument(records, options) {
   if (options.sortKeys === false || options.annotations?.length) {
     throw new TypeError('Candidate canonical output cannot retain custom ordering or source annotations');
   }
-  if (records.some(record => 'header' in record)) {
-    throw new TypeError('Source adapters take body records only');
-  }
   const fields = [];
   if (options.includeHeader !== false) {
     fields.push({header: '$.mode', kind: 'SymbolicLiteral', value: 'transport'},
@@ -55,6 +52,11 @@ export function renderCandidateDocument(records, options) {
       }
     }
     fields.push({header: '$.version', kind: 'SeparatorLiteral', value: '1.0'});
+  }
+  // Match the provider's default maxEvents before walking or copying the body.
+  if (records.length > 100_000 - fields.length) throw new TypeError('AES_LIMIT_EXCEEDED');
+  if (records.some(record => 'header' in record)) {
+    throw new TypeError('Source adapters take body records only');
   }
   const result = reconstruct(fields.concat(records));
   if (!result.ok) throw new TypeError(result.error.code);

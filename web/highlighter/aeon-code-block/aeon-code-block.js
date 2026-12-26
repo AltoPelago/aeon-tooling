@@ -223,7 +223,11 @@ if (typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && typ
       const template = this.querySelector('template');
       const text = script?.textContent ?? template?.content.textContent ?? this.textContent;
       // A candidate code block is also an exact copy source.
-      return this.hasAttribute('aeon-target') ? text : text.replace(/^\n/, '').replace(/\n\s*$/, '');
+      if (this.hasAttribute('aeon-target')) return text;
+      const body = text.replace(/^\n/, '');
+      // Keep spaces on the last content line. Search the whitespace suffix once.
+      const newline = body.indexOf('\n', body.trimEnd().length);
+      return newline < 0 ? body : body.slice(0, newline);
     }
 
     render() {

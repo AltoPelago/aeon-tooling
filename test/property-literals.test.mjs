@@ -27,9 +27,11 @@ for (const [host, relative] of [
     t.startIndex <= offset && offset < t.endIndex && t.scopes.includes(scope));
 
   test(host+': header prefixes and prose are distinct from payload datatypes and backticks', () => {
-    for (const line of [':aeon = {', ':mode = |strict|', ':"aeon" = "Example"', ':<extra> = 1']) {
+    for (const line of [': mode = |strict|', ':\tkey = 1', ':', ':// key follows', ':aeon = {', ':mode = |strict|', ':"aeon" = "Example"', ':<extra> = 1']) {
       assert(at(grammar.tokenizeLine(line).tokens, 0, 'punctuation.definition.header.aeon'), line);
     }
+    const compact = ':a=1,:b=2';
+    assert(at(grammar.tokenizeLine(compact).tokens, compact.lastIndexOf(':'), 'punctuation.definition.header.aeon'));
     const line = 'body:prose = >`A\\` :mode = |strict|';
     const first = grammar.tokenizeLine(line);
     assert(!first.tokens.some(token => token.scopes.includes('punctuation.definition.header.aeon')));
