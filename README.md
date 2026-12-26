@@ -4,6 +4,8 @@ See [release integration](RELEASING.md) for beta/RC/stable acceptance.
 
 This repository is the maintained tooling workspace for AEON.
 
+For opt-in candidate builds, see [Header and prose consumers](docs/header-prose.md).
+
 It groups tooling by product and integration surface:
 
 - `ide/`: editor and desktop integrations for VS Code, Neovim, Pulsar, Sublime Text, and macOS Quick Look.

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +28,10 @@ function revisedRecords(records) {
     targetMappingRevision: aes.CANONICAL_HEADER_MAPPING_REVISION,
   }, { profile: aes.COMPLETE_AES_PROFILE, projection: aes.AEON_DOCUMENT_PROJECTION }).records;
 }
+const candidate = process.env.AEON_ROOT && pathToFileURL(resolve(process.env.AEON_ROOT, 'implementations/typescript/packages') + '/');
+const canonical = candidate && await import(new URL('canonical/dist/index.js', candidate));
+const candidateCore = candidate && await import(new URL('core/dist/index.js', candidate));
+
 const cases = [
   ['JSON', '{"name":"Alice","":{"":1}}', '$.name', 'native', jsonToAes, jsonToAeon, jsonToTelex],
   ['JSON', '[]', '$.[""]', 'root', jsonToAes, jsonToAeon, jsonToTelex],
@@ -39,6 +45,21 @@ const cases = [
 
 for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of cases) {
   const label = format + ' (' + input.slice(0, 20) + ')';
+  if (candidate) test(label + ': explicit candidate canonical output', () => {
+    for (const sourceMetadata of [false, true]) {
+      const options = { aeonTarget: 'header-prose', canonical, sourceMetadata };
+      const text = toAeon(input, options);
+      assert.match(text, /^:aeon = \{\n  mode = \|transport\|\n  profile = "core"\n/);
+      assert.match(text, /  version = \^1\.0\n\}\n\n/);
+      const result = candidateCore.inspectAeon(text);
+      assert.deepEqual(result.errors, []);
+      assert.equal(result.events.some(event => event.normalizedPath === '$.<"aeon">.provenance.source' && event.value.value === format), sourceMetadata);
+      assert.equal(canonical.canonicalizeHeaderProse(text).text, text);
+      assert.doesNotMatch(toAeon(input, { ...options, includeHeader: false }), /^:aeon/);
+    }
+    assert.throws(() => toAeon(input, {aeonTarget: 'header-prose'}), /matching candidate/);
+  });
+
   test(label + ': effective mapping and header provenance', () => {
     assert.ok(toAes(input).some(record => record.path === path));
     assert.ok(toAes(input).every(record => !record.path.startsWith(path + '.@.source')));
@@ -168,4 +189,29 @@ test('explicit root mapping supports AEOS constraints and SANSA empty-member que
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0].value.bindings[0].value, 'Alice');
+});
+
+if (candidate) test('candidate output counts generated fields before reading any over-limit body slot', async () => {
+  const { aesToAeon } = await import('../toml-core/src/aeon.js');
+  for (const includeHeader of [false, true]) {
+    const records = new Array(includeHeader ? 99_998 : 100_001);
+    Object.defineProperty(records, 0, { get() { throw new Error('read past budget'); } });
+    assert.throws(() => aesToAeon(records, { aeonTarget: 'header-prose', canonical, includeHeader }), /AES_LIMIT_EXCEEDED/);
+  }
+});
+
+if (candidate) test('candidate output preserves prose identity, descriptor absence and literal payload keys', async () => {
+  const { aesToAeon } = await import('../json-core/src/aeon.js');
+  const options = { aeonTarget: 'header-prose', canonical, includeHeader: false };
+  const events = [
+    { path: '$.["aeon:mode"]', kind: 'ProseLiteral', value: 'A' },
+    { path: '$.body', kind: 'StringLiteral', value: 'A\n' }
+  ];
+  const result = candidateCore.inspectAeon(aesToAeon(events, options));
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(candidateCore.adaptTypeScriptAssignmentEventsToPortableAes(result.events, {
+    includeHeaders: true, headerMapping: 'revised'
+  }).events, events);
+  assert.throws(() => aesToAeon([{...events[0], value: '  A'}], options));
+  assert.throws(() => aesToAeon([{header: '$.mode', kind: 'SymbolicLiteral', value: 'strict'}], options));
 });

@@ -27,7 +27,7 @@ function resolveServerModule() {
   return candidates.find((candidate) => fs.existsSync(candidate));
 }
 
-function activate(context) {
+async function activate(context) {
   const serverModule = resolveServerModule();
   if (!serverModule) {
     void vscode.window.showErrorMessage(
@@ -40,7 +40,13 @@ function activate(context) {
     run: { module: serverModule, transport: TransportKind.ipc },
     debug: { module: serverModule, transport: TransportKind.ipc },
   };
+  const target = vscode.workspace?.getConfiguration('aeon').get('grammarTarget', 'published') ?? 'published';
+  if (!['published', 'header-prose'].includes(target)) {
+    void vscode.window.showErrorMessage('Unsupported AEON grammar target.');
+    return;
+  }
   const clientOptions = {
+    ...(target === 'header-prose' && { initializationOptions: { target } }),
     documentSelector: [
       { scheme: 'file', language: 'aeon' },
       { scheme: 'untitled', language: 'aeon' },
@@ -48,7 +54,13 @@ function activate(context) {
   };
 
   client = new LanguageClient('aeon-lsp', 'AEON Language Server', serverOptions, clientOptions);
-  context.subscriptions.push(client.start());
+  context.subscriptions.push(client);
+  await client.start();
+  if (target === 'header-prose' && client.initializeResult?.capabilities.experimental?.aeonTarget !== target) {
+    await client.stop();
+    client = undefined;
+    void vscode.window.showErrorMessage('This AEON server does not support header-prose. Install a matching candidate bundle.');
+  }
 }
 
 function deactivate() {

@@ -143,3 +143,24 @@ test('identity syntax never becomes a whole highlighted clone/pointer reference'
     assert.ok(!highlightAeon(source).includes(`<span class="tok-binding">${source.replace('>', '&gt;')}</span>`));
   }
 });
+
+test('template copy preserves revised source and trims only surrounding display lines by default', async t => {
+  let component;
+  globalThis.document = { createElement: () => ({}) };
+  globalThis.HTMLElement = class {};
+  globalThis.customElements = { get() {}, define(name, element) { component = element; } };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.HTMLElement;
+    delete globalThis.customElements;
+  });
+  await import('./aeon-code-block.js?template-test');
+  const text = '\nx=1' + '\n'.repeat(8192) + 'y=2  \n \t\n';
+  const read = revised => component.prototype.sourceText.call({
+    getAttribute: () => null,
+    hasAttribute: name => revised && name === 'aeon-target',
+    querySelector: name => name === 'template' ? { content: { textContent: text } } : null
+  });
+  assert.equal(read(true), text);
+  assert.equal(read(false), text.slice(1, -4));
+});
