@@ -59,9 +59,7 @@ suite('AEON grammar regex tests', () => {
   const grammarPath = path.resolve(__dirname, '..', '..', 'syntaxes', 'aeon.tmLanguage.json');
   const toolingRepoRoot = path.resolve(__dirname, '..', '..', '..', '..', '..');
   const samplePath = path.resolve(
-    toolingRepoRoot,
-    '..',
-    'aeon',
+    process.env.AEON_ROOT || path.join(toolingRepoRoot, '..', 'aeon'),
     'stress-tests',
     'full',
     'full-feature-stress.aeon'

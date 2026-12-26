@@ -55,3 +55,29 @@ test('unbundled extension fallback resolves the documented sibling implementatio
   context.module.exports.activate({subscriptions: []});
   assert.ok(seen.includes(expected));
 });
+
+test('revised diagnostics require an acknowledging server', async () => {
+  for (const supported of [true, false]) {
+    const calls = [];
+    const context = vm.createContext({ __dirname: '/editor', module: { exports: {} }, require(name) {
+      if (name === 'path') return { resolve };
+      if (name === 'fs') return { existsSync() { return true; } };
+      if (name === 'vscode') return {
+        workspace: { getConfiguration() { return { get() { return 'header-prose'; } }; } },
+        window: { showErrorMessage() { calls.push('error'); } },
+      };
+      if (name === 'vscode-languageclient/node') return { TransportKind: {ipc: 1}, LanguageClient: class {
+        constructor(id, label, server, options) {
+          calls.push(options.initializationOptions.target);
+          this.initializeResult = { capabilities: supported ? { experimental: { aeonTarget: 'header-prose' } } : {} };
+        }
+        async start() { calls.push('start'); }
+        async stop() { calls.push('stop'); }
+      }};
+      throw new Error(name);
+    }});
+    vm.runInContext(readFileSync(new URL('../extension.js', import.meta.url), 'utf8'), context);
+    await context.module.exports.activate({subscriptions: []});
+    assert.deepEqual(calls, supported ? ['header-prose', 'start'] : ['header-prose', 'start', 'stop', 'error']);
+  }
+});

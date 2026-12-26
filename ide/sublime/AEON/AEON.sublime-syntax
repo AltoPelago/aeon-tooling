@@ -8,6 +8,8 @@ scope: source.aeon
 contexts:
   main:
     - include: comments
+    - match: '(?<!\S):(?=[A-Za-z_\x27\x22<])'
+      scope: punctuation.definition.header.aeon
     - include: directives
     - include: node-literals
     - include: attributes
@@ -387,10 +389,21 @@ contexts:
           pop: true
         - match: '\\.'
           scope: constant.character.escape.aeon
+    - match: '(?<!>)>`'
+      scope: punctuation.definition.string.begin.aeon
+      push:
+        - meta_scope: string.quoted.prose.aeon
+        - match: '\\.'
+          scope: constant.character.escape.aeon
+        - match: '`'
+          scope: punctuation.definition.string.end.aeon
+          pop: true
     - match: '`'
       scope: punctuation.definition.string.begin.aeon
       push:
         - meta_scope: string.quoted.template.aeon
+        - match: '\\.'
+          scope: constant.character.escape.aeon
         - match: '`'
           scope: punctuation.definition.string.end.aeon
           pop: true

@@ -60,6 +60,13 @@
     "configuration": {
       "title": "AEON",
       "properties": {
+        "aeon.grammarTarget": {
+          "type": "string",
+          "enum": ["published", "header-prose"],
+          "default": "published",
+          "scope": "window",
+          "description": "Select the AEON grammar for diagnostics. Reload the window after changing. The header-prose candidate requires a matching server and disables legacy code actions, hover and completion."
+        },
         "aeon.validation.enabled": {
           "type": "boolean",
           "default": true,

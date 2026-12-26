@@ -6,7 +6,7 @@
 const BARE_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const RESERVED_NULL_REASONS = new Set(['none', 'notSet', 'notApplicable', 'tombstone']);
 
-import { adapterHeaderLines } from '../../adapter-provenance.js';
+import { adapterHeaderLines, renderCandidateDocument } from '../../adapter-provenance.js';
 
 /**
  * Compares two strings by Unicode scalar (code point) order, matching
@@ -553,6 +553,7 @@ export function aesToAeon(records, options = {}) {
 
 // JSON, YAML and ALOG share this renderer and pass validated block annotations.
 export function renderAesDocument(records, options, comments) {
+  if (options.aeonTarget !== undefined) return renderCandidateDocument(records, options);
   const includeHeader = options.includeHeader !== false;
   const sortKeys = options.sortKeys !== false;
   const rootBindings = buildTreeFromAes(records, comments);

@@ -5,7 +5,7 @@
 
 const BARE_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-import { adapterHeaderLines } from '../../adapter-provenance.js';
+import { adapterHeaderLines, renderCandidateDocument } from '../../adapter-provenance.js';
 
 /**
  * Compares two strings by Unicode scalar (code point) order, matching
@@ -432,6 +432,7 @@ function renderNodeValue(entry, indent, opts, sortKeys) {
  * @returns {string}
  */
 export function aesToAeon(records, options = {}) {
+  if (options.aeonTarget !== undefined) return renderCandidateDocument(records, options);
   const includeHeader = options.includeHeader !== false;
   const sortKeys = options.sortKeys !== false;
   const rootBindings = buildTreeFromAes(records);

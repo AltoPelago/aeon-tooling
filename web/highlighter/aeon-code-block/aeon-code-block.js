@@ -167,7 +167,7 @@ if (typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && typ
 
   class AeonCodeBlock extends HTMLElement {
     static get observedAttributes() {
-      return ['title', 'show-copy'];
+      return ['title', 'show-copy', 'code', 'aeon-target'];
     }
 
     constructor() {
@@ -218,12 +218,12 @@ if (typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && typ
 
     sourceText() {
       const codeAttr = this.getAttribute('code');
-      if (codeAttr) return codeAttr;
+      if (codeAttr !== null) return codeAttr;
       const script = this.querySelector('script[type="text/plain"]');
-      if (script) return script.textContent.replace(/^\n/, '').replace(/\n\s*$/, '');
       const template = this.querySelector('template');
-      if (template) return template.textContent.replace(/^\n/, '').replace(/\n\s*$/, '');
-      return this.textContent.replace(/^\n/, '').replace(/\n\s*$/, '');
+      const text = script?.textContent ?? template?.content.textContent ?? this.textContent;
+      // A candidate code block is also an exact copy source.
+      return this.hasAttribute('aeon-target') ? text : text.replace(/^\n/, '').replace(/\n\s*$/, '');
     }
 
     render() {
@@ -233,7 +233,12 @@ if (typeof document !== 'undefined' && typeof HTMLElement !== 'undefined' && typ
 
       this.titleEl.textContent = title;
       this.copyButton.hidden = !showCopy;
-      this.codeEl.innerHTML = highlightAeon(source);
+      const target = this.getAttribute('aeon-target');
+      if (target !== null && target !== 'header-prose') {
+        this.codeEl.textContent = source;
+        return;
+      }
+      this.codeEl.innerHTML = highlightAeon(source, target ? { target } : {});
     }
   }
 

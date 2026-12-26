@@ -26,6 +26,19 @@ for (const [host, relative] of [
   const at = (tokens, offset, scope) => tokens.some(t =>
     t.startIndex <= offset && offset < t.endIndex && t.scopes.includes(scope));
 
+  test(host+': header prefixes and prose are distinct from payload datatypes and backticks', () => {
+    for (const line of [':aeon = {', ':mode = |strict|', ':"aeon" = "Example"', ':<extra> = 1']) {
+      assert(at(grammar.tokenizeLine(line).tokens, 0, 'punctuation.definition.header.aeon'), line);
+    }
+    const line = 'body:prose = >`A\\` :mode = |strict|';
+    const first = grammar.tokenizeLine(line);
+    assert(!first.tokens.some(token => token.scopes.includes('punctuation.definition.header.aeon')));
+    assert(at(first.tokens, line.indexOf('>'), 'string.quoted.prose.aeon'));
+    const tail = grammar.tokenizeLine('  B`, plain = `C`', first.ruleStack);
+    assert(at(tail.tokens, 2, 'string.quoted.prose.aeon'));
+    assert(at(tail.tokens, 15, 'string.quoted.template.aeon'));
+  });
+
   test(host+': real TextMate engine retains each complete literal in nested contexts', () => {
     const contexts = [
       a => 'selected:sansa = '+a+', next = 1',

@@ -4,6 +4,7 @@
   "patterns": [
     { "include": "#shebang" },
     { "include": "#comments" },
+    { "name": "punctuation.definition.header.aeon", "match": "(?<!\\S):(?=[A-Za-z_\\x27\\x22<])" },
     { "include": "#directives" },
     { "include": "#node-literals" },
     { "include": "#attributes" },
@@ -810,11 +811,20 @@
           ]
         },
         {
+          "name": "string.quoted.prose.aeon",
+          "begin": "(?<!>)>`",
+          "end": "`",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.aeon" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.aeon" } },
+          "patterns": [{ "name": "constant.character.escape.aeon", "match": "\\\\." }]
+        },
+        {
           "name": "string.quoted.template.aeon",
           "begin": "`",
           "end": "`",
           "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.aeon" } },
-          "endCaptures": { "0": { "name": "punctuation.definition.string.end.aeon" } }
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.aeon" } },
+          "patterns": [{ "name": "constant.character.escape.aeon", "match": "\\\\." }]
         }
       ]
     },
