@@ -60,6 +60,10 @@ Language feature samples
   - convention-aware completions
   - quick-fix entry points for missing convention declarations or envelope sections
 
+The [header and prose conventions sample](test/fixtures/header-prose/lsp-conventions-sample.aeon) is for the explicit `header-prose` target. Only the wrapper changes to `:aeon`. The [bundled server test](test/header-prose-smoke.mjs) checks document diagnostics. The placeholder hash and missing signature section remain intentional. This check does not enable convention quick fixes or verify a signature.
+
+The [original hover fixture](test/fixtures/lsp-hover-sample.aeon) remains tied to the default server. The smoke test checks the datatype hover and the `config.host` completion at the original cursor positions. The explicit `header-prose` server currently offers neither provider.
+
 What the editor now helps with
 
 - Security conventions:

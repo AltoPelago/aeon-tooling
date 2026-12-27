@@ -1,5 +1,7 @@
 # Format adapter feature support
 
+The `aeon:header` examples describe the default output. See the [opt-in source adapters](header-prose.md#source-adapters) for `aeonTarget: "header-prose"` and its reader requirements.
+
 This is the current implementation support inventory for
 `converters/format-adapters/`, including reverse exports in the local playground.
 It describes tested capabilities and explicit restrictions, not certification of

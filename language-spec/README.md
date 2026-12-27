@@ -1,5 +1,7 @@
 # AEON Editor Language Spec
 
+See the [header and prose highlighting samples](header-prose/) for the opt-in migration.
+
 Shared editor-facing language definition notes for AEON.
 
 Purpose:

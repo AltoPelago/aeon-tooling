@@ -1,5 +1,7 @@
 # Source format adapters
 
+The `aeon:header` examples describe the default output. See the [opt-in source adapters](../../docs/header-prose.md#source-adapters) for `aeonTarget: "header-prose"` and its reader requirements.
+
 JSON, TOML, XML, ALOG v1 and experimental YAML adapters producing portable
 `aes.events.v1`, Telex and AEON. See the [implementation proposal](../../docs/format-adapters.md)
 for migration and mapping decisions. The [feature support matrix](../../docs/format-adapter-support.md)
