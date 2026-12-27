@@ -1,5 +1,7 @@
 # XML adapter
 
+The `aeon:header` examples describe the default output. See the [opt-in source adapters](../../../docs/header-prose.md#source-adapters) for `aeonTarget: "header-prose"` and its reader requirements.
+
 `@altopelago/xml-core` imports XML 1.0 strings as tagged AEON nodes, portable AES
 records and canonical `telex.aes=1`. A document always has an `xml` wrapper with
 ordered children. The optional declaration is a separate `"?xml"` root node.

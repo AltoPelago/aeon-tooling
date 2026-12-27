@@ -1,5 +1,7 @@
 # Format adapters: root mapping and ALOG v1 implementation proposal
 
+The `aeon:header` examples describe the default output. See the [opt-in source adapters](header-prose.md#source-adapters) for `aeonTarget: "header-prose"` and its reader requirements.
+
 Status: implemented candidate, 2026-11-16. This records implementation choices;
 related ecosystem proposals remain provisional. No package publication is implied. See the [feature support matrix](format-adapter-support.md)
 for current language coverage and the XML CDATA mapping.

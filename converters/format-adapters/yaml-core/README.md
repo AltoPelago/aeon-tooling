@@ -1,5 +1,7 @@
 See the [current language feature support matrix](../../../docs/format-adapter-support.md) for import/export coverage and limitations.
 
+The `aeon:header` examples describe the default output. See the [opt-in source adapters](../../../docs/header-prose.md#source-adapters) for `aeonTarget: "header-prose"` and its reader requirements.
+
 # YAML adapter
 
 See the [implementation proposal](../../../docs/format-adapters.md) for the
