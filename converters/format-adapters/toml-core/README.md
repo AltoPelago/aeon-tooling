@@ -88,7 +88,7 @@ npm run query -- --fixture ../format-adapters/toml-core/examples/cluster.telex.a
 
 ```js
 // AEOS schema validation
-import { validateTelex } from '@altopelago/aeon-aeos';
+import { validateTelex } from '@altopelago/aeos-core';
 validateTelex(tomlToTelex(tomlText), {
   rules: [
     { path: '$.snapshot_date', constraints: { required: true, kind: 'DateLiteral' } },

@@ -35,3 +35,8 @@ for (const example of cases) {
     assert.deepEqual(output.queries, []);
   });
 }
+
+test('the XML example constrains CDATA independently of literal kind', () => {
+  const { schema } = cases.find(example => example.format === 'xml');
+  assert.match(schema, /\bdatatype:string = "cdata"/);
+});

@@ -33,7 +33,7 @@ aeos:schema = {
       constraints:object = {
         required:boolean = true
         kind:string = "StringLiteral"
-        datakind:string = "cdata"
+        datatype:string = "cdata"
       }
     }
   ]
