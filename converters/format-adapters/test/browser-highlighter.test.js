@@ -112,7 +112,7 @@ test('playground serves an executable browser highlighter module graph without b
     const {highlightValidation, highlightQueryResults, highlightDiagnostic} = resultModule.namespace;
     const pretty = value => JSON.stringify(value, null, 2);
     for (const ok of [true,false]) {
-      const validation = {ok, errors:ok ? [] : [{code:'type_mismatch',message:'<img src=x> & "quoted"',path:'$.items[0]'}],warnings:[],guarantees:{}};
+      const validation = {ok, errors:ok ? [] : [{code:'kind_mismatch',message:'<img src=x> & "quoted"',path:'$.items[0]'}],warnings:[],guarantees:{}};
       const rendered = highlightValidation(validation);
       assert.equal(decode(rendered), (ok ? 'Validation passed.' : 'Validation failed.')+'\\n\\n'+pretty(validation));
       assert.match(rendered, /class="json-key"/);

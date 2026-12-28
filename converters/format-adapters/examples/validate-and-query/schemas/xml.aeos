@@ -5,35 +5,35 @@ aeos:schema = {
       path:sansa = $.xml
       constraints:object = {
         required:boolean = true
-        type:string = "NodeLiteral"
+        kind:string = "NodeLiteral"
       }
     }
     {
       selector:sansa = $.xml[0].*.@.sku
       constraints:object = {
-        type:string = "StringLiteral"
+        kind:string = "StringLiteral"
         min_length:number = 2
       }
     }
     {
       selector:sansa = $.xml[0].*.@.active
       constraints:object = {
-        type:string = "StringLiteral"
+        kind:string = "StringLiteral"
       }
     }
     {
       path:sansa = $.xml[0][0][0][0]
       constraints:object = {
         required:boolean = true
-        type:string = "StringLiteral"
+        kind:string = "StringLiteral"
       }
     }
     {
       path:sansa = $.xml[0][0][1]
       constraints:object = {
         required:boolean = true
-        type:string = "StringLiteral"
-        datatype:string = "cdata"
+        kind:string = "StringLiteral"
+        datakind:string = "cdata"
       }
     }
   ]

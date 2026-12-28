@@ -5,41 +5,41 @@ aeos:schema = {
       path:sansa = $.items
       constraints:object = {
         required:boolean = true
-        type:string = "ListNode"
+        kind:string = "ListNode"
       }
     }
     {
       selector:sansa = $.items.*.sku
       constraints:object = {
-        type:string = "StringLiteral"
+        kind:string = "StringLiteral"
         min_length:number = 2
       }
     }
     {
       selector:sansa = $.items.*.price
       constraints:object = {
-        type:string = "NumberLiteral"
+        kind:string = "NumberLiteral"
         min_value:number = 0
       }
     }
     {
       selector:sansa = $.items.*.active
       constraints:object = {
-        type:string = "BooleanLiteral"
+        kind:string = "BooleanLiteral"
       }
     }
     {
       path:sansa = $.released
       constraints:object = {
         required:boolean = true
-        type:string = "DateLiteral"
+        kind:string = "DateLiteral"
       }
     }
     {
       path:sansa = $.flags
       constraints:object = {
         required:boolean = true
-        type:string = "RadixLiteral"
+        kind:string = "RadixLiteral"
       }
     }
   ]

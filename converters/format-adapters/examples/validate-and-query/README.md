@@ -49,7 +49,7 @@ results and exits unsuccessfully if an assertion or runtime operation fails.
 | ALOG v1 | Positional record lists, numbers, booleans and native dates | `A1`; its date as `DateLiteral` | Price replaced with `"cheap"` |
 | XML 1.0 | Tagged nodes, attributes, text and `:cdata` strings | Active item's `sku` → `A1`; price text → `"9.5"`; original CDATA payload | Empty SKU |
 
-The schemas demonstrate selected type, range, length and datatype constraints;
+The schemas demonstrate selected kind, range, length and datatype constraints;
 they are not complete application schemas for every possible inventory document.
 
 ## Follow the pipeline
@@ -57,6 +57,11 @@ they are not complete application schemas for every possible inventory document.
 [`cases.mjs`](cases.mjs) contains the source documents, queries, expected
 values and invalid variants. The native schemas are stored in
 [`schemas/`](schemas/) and loaded as editor text by both the CLI and playground.
+The default examples use the candidate AEOS constraint `kind` for a literal or
+container kind. Use a sibling validator that supports this contract.
+The locked package test lane sets `AEOS_FIXTURE_CONTRACT=0.21.0` to select
+the previous examples under `schemas/0.21.0/`. This only selects fixtures.
+The editor passes authored schemas through unchanged.
 [`pipeline.mjs`](pipeline.mjs) connects the real
 adapter, AEOS and SANSA APIs. [`run.mjs`](run.mjs) prints and checks the examples.
 

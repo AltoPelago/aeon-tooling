@@ -111,7 +111,7 @@ npm run query -- --fixture ../json-core/examples/inventory.telex.aes \
 // AEOS schema validation
 import { validateTelex } from '@altopelago/aeon-aeos';
 validateTelex(jsonToTelex(json), {
-  rules: [{ path: '$.inventory.warehouse', constraints: { required: true, type: 'StringLiteral' } }],
+  rules: [{ path: '$.inventory.warehouse', constraints: { required: true, kind: 'StringLiteral' } }],
 });
 ```
 

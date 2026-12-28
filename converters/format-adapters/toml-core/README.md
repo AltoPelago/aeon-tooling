@@ -91,8 +91,8 @@ npm run query -- --fixture ../format-adapters/toml-core/examples/cluster.telex.a
 import { validateTelex } from '@altopelago/aeon-aeos';
 validateTelex(tomlToTelex(tomlText), {
   rules: [
-    { path: '$.snapshot_date', constraints: { required: true, type: 'DateLiteral' } },
-    { selector: '$.nodes.*.flags', constraints: { required: true, type: 'RadixLiteral', radix: 2 } },
+    { path: '$.snapshot_date', constraints: { required: true, kind: 'DateLiteral' } },
+    { selector: '$.nodes.*.flags', constraints: { required: true, kind: 'RadixLiteral', radix: 2 } },
   ],
 });
 ```

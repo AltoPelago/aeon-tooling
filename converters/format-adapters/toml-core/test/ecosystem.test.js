@@ -1,3 +1,4 @@
+import { kindKey } from '../../examples/validate-and-query/fixture-contract.mjs';
 /**
  * Differential and full-pipeline integration tests for `@altopelago/toml-core`
  * against the Aeonite ecosystem (`aes`, `aeon-core`, `aeon-aeos`, `sansa`, and
@@ -153,14 +154,14 @@ heartbeat = 2026-10-19T03:28:00Z
     // 1. Validate with AEOS across DateLiteral, DateTimeLiteral, RadixLiteral (radix[2]), NumberLiteral, and [[nodes]]
     const schema = {
       rules: [
-        { path: '$.cluster', constraints: { required: true, type: 'StringLiteral' } },
-        { path: '$.snapshot_date', constraints: { required: true, type: 'DateLiteral' } },
-        { path: '$.nodes', constraints: { required: true, type: 'ListNode', min_children: 1 } },
-        { selector: '$.nodes.*.id', constraints: { required: true, type: 'StringLiteral', pattern: '^node-[0-9]{2}$' } },
-        { selector: '$.nodes.*.role', constraints: { required: true, type: 'StringLiteral', pattern: '^(primary|replica)$' } },
-        { selector: '$.nodes.*.load', constraints: { required: true, type: 'NumberLiteral', min_value: '0', max_value: '1' } },
-        { selector: '$.nodes.*.flags', constraints: { required: true, type: 'RadixLiteral', radix: 2 } },
-        { selector: '$.nodes.*.heartbeat', constraints: { required: true, type: 'DateTimeLiteral' } },
+        { path: '$.cluster', constraints: { required: true, [kindKey]: 'StringLiteral' } },
+        { path: '$.snapshot_date', constraints: { required: true, [kindKey]: 'DateLiteral' } },
+        { path: '$.nodes', constraints: { required: true, [kindKey]: 'ListNode', min_children: 1 } },
+        { selector: '$.nodes.*.id', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^node-[0-9]{2}$' } },
+        { selector: '$.nodes.*.role', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^(primary|replica)$' } },
+        { selector: '$.nodes.*.load', constraints: { required: true, [kindKey]: 'NumberLiteral', min_value: '0', max_value: '1' } },
+        { selector: '$.nodes.*.flags', constraints: { required: true, [kindKey]: 'RadixLiteral', radix: 2 } },
+        { selector: '$.nodes.*.heartbeat', constraints: { required: true, [kindKey]: 'DateTimeLiteral' } },
       ],
     };
 

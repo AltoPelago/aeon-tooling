@@ -1,3 +1,4 @@
+import { kindKey } from '../../examples/validate-and-query/fixture-contract.mjs';
 /**
  * End-to-end integration test proving non-AEON JSON data can enter the
  * Aeonite ecosystem via `json-core`, pass AEOS schema validation (including
@@ -70,42 +71,42 @@ const CATALOG_SCHEMA = {
   rules: [
     {
       path: '$.catalog',
-      constraints: { required: true, type: 'ObjectNode' },
+      constraints: { required: true, [kindKey]: 'ObjectNode' },
     },
     {
       path: '$.catalog.region',
-      constraints: { required: true, type: 'StringLiteral', min_length: 2 },
+      constraints: { required: true, [kindKey]: 'StringLiteral', min_length: 2 },
     },
     {
       path: '$.catalog.updated_batch',
       constraints: {
         required: true,
-        type: 'NumberLiteral',
+        [kindKey]: 'NumberLiteral',
         sign: 'unsigned',
         min_value: '1',
       },
     },
     {
       path: '$.catalog.orders',
-      constraints: { required: true, type: 'ListNode', min_children: 1 },
+      constraints: { required: true, [kindKey]: 'ListNode', min_children: 1 },
     },
     {
       selector: '$.catalog.orders.*.id',
       constraints: {
         required: true,
-        type: 'StringLiteral',
+        [kindKey]: 'StringLiteral',
         pattern: '^ORD-[0-9]{4}$',
       },
     },
     {
       selector: '$.catalog.orders.*.customer',
-      constraints: { required: true, type: 'StringLiteral', min_length: 1 },
+      constraints: { required: true, [kindKey]: 'StringLiteral', min_length: 1 },
     },
     {
       selector: '$.catalog.orders.*.status',
       constraints: {
         required: true,
-        type: 'StringLiteral',
+        [kindKey]: 'StringLiteral',
         pattern: '^(shipped|processing|cancelled)$',
       },
     },
@@ -113,7 +114,7 @@ const CATALOG_SCHEMA = {
       selector: '$.catalog.orders.*.total',
       constraints: {
         required: true,
-        type: 'NumberLiteral',
+        [kindKey]: 'NumberLiteral',
         min_value: '0',
         max_value: '10000',
       },
@@ -124,20 +125,20 @@ const CATALOG_SCHEMA = {
       selector: '$.catalog.orders.*.discount_code',
       constraints: {
         required: true,
-        type: 'StringLiteral',
+        [kindKey]: 'StringLiteral',
         nullable: true,
         null_value: 'none',
       },
     },
     {
       selector: '$.catalog.orders.*.tags',
-      constraints: { required: true, type: 'ListNode', min_children: 1 },
+      constraints: { required: true, [kindKey]: 'ListNode', min_children: 1 },
     },
     {
       // The parent rule requires a nonempty list. Validate every matched item;
       // AEOS required selectors need a fixed suffix after the wildcard.
       selector: '$.catalog.orders.*.tags.*',
-      constraints: { type: 'StringLiteral' },
+      constraints: { [kindKey]: 'StringLiteral' },
     },
   ],
 };
