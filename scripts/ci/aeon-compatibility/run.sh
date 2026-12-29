@@ -31,6 +31,7 @@ for package in aes canonical core finalize sdk aeos; do
   ln -s "$target" "$link"
 done
 
+export AEOS_FIXTURE_CONTRACT=0.21.0
 export AEONITE_CTS_ROOT="$workspace/aeonite-cts/cts"
 # Test the default mapping of the locked Core package.
 unset AEON_CORE_TELEX_HEADER_MAPPING_REVISION

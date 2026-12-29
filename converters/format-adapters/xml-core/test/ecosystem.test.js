@@ -1,3 +1,4 @@
+import { kindKey } from '../../examples/validate-and-query/fixture-contract.mjs';
 /**
  * Differential and full-pipeline integration tests for `@altopelago/xml-core`
  * against the Aeonite ecosystem (`aes`, `aeon-core`, `aeon-aeos`, `sansa`, and
@@ -131,12 +132,12 @@ test(
     // 1. Validate with AEOS schema rules across tagged nodes and their direct string attributes
     const schema = {
       rules: [
-        { path: '$.xml', constraints: { required: true, type: 'NodeLiteral' } },
-        { path: '$.["?xml"].@.version', constraints: { required: true, type: 'StringLiteral', pattern: '^1\\.0$' } },
-        { path: '$.["?xml"].@.encoding', constraints: { required: true, type: 'StringLiteral', pattern: '^UTF-8$' } },
-        { path: '$.xml[0]', constraints: { required: true, type: 'NodeLiteral' } },
-        { path: '$.xml[0].@.id', constraints: { required: true, type: 'StringLiteral', pattern: '^[0-9]+$' } },
-        { path: '$.xml[0].@.tier', constraints: { required: true, type: 'StringLiteral', pattern: '^(silver|gold|platinum)$' } },
+        { path: '$.xml', constraints: { required: true, [kindKey]: 'NodeLiteral' } },
+        { path: '$.["?xml"].@.version', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^1\\.0$' } },
+        { path: '$.["?xml"].@.encoding', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^UTF-8$' } },
+        { path: '$.xml[0]', constraints: { required: true, [kindKey]: 'NodeLiteral' } },
+        { path: '$.xml[0].@.id', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^[0-9]+$' } },
+        { path: '$.xml[0].@.tier', constraints: { required: true, [kindKey]: 'StringLiteral', pattern: '^(silver|gold|platinum)$' } },
       ],
     };
 

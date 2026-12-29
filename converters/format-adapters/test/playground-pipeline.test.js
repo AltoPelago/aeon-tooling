@@ -1,3 +1,4 @@
+import { kindKey } from '../examples/validate-and-query/fixture-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cases } from '../examples/validate-and-query/cases.mjs';
@@ -116,7 +117,7 @@ aeos:schema = {
     path:sansa = $.large
     constraints:object = {
       required:boolean = true
-      type:string = "NumberLiteral"
+      ${kindKey}:string = "NumberLiteral"
       min_value:number = 9007199254740993
     }
   }]

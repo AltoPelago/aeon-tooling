@@ -1,3 +1,4 @@
+import { schemaDirectory } from './fixture-contract.mjs';
 import { readFileSync } from 'node:fs';
 
 // Executable examples: portable AES kinds, schemas and SANSA addresses all refer
@@ -35,7 +36,7 @@ export const cases = [
   {
     format: 'json', source: json,
     description: 'Objects, lists, booleans and exact numbers; the large integer never becomes a JavaScript Number.',
-    schema: readFileSync(new URL('./schemas/json.aeos', import.meta.url), 'utf8'),
+    schema: readFileSync(new URL('json.aeos', schemaDirectory), 'utf8'),
     queries: [
       { text: inventoryQuery, expected: ['A1'] },
       { text: `from ${root}.large where ? > 9007199254740992 select ?`, expected: ['9007199254740993'] },
@@ -46,7 +47,7 @@ export const cases = [
   {
     format: 'toml', source: toml,
     description: 'Arrays of tables plus native date and hexadecimal integer kinds.',
-    schema: readFileSync(new URL('./schemas/toml.aeos', import.meta.url), 'utf8'),
+    schema: readFileSync(new URL('toml.aeos', schemaDirectory), 'utf8'),
     queries: [
       { text: inventoryQuery, expected: ['A1'] },
       { text: `from ${root}.released select ?`, expected: ['2026-11-18'] },
@@ -58,7 +59,7 @@ export const cases = [
   {
     format: 'yaml', source: yaml,
     description: 'YAML 1.2 Core: yes and date-shaped text stay strings; true is a boolean.',
-    schema: readFileSync(new URL('./schemas/yaml.aeos', import.meta.url), 'utf8'),
+    schema: readFileSync(new URL('yaml.aeos', schemaDirectory), 'utf8'),
     queries: [
       { text: inventoryQuery, expected: ['A1'] },
       { text: `from ${root}.note select ?`, expected: ['yes'] },
@@ -70,7 +71,7 @@ export const cases = [
   {
     format: 'alog', source: alog,
     description: 'Ordered record lists with positional fields and native dates.',
-    schema: readFileSync(new URL('./schemas/alog.aeos', import.meta.url), 'utf8'),
+    schema: readFileSync(new URL('alog.aeos', schemaDirectory), 'utf8'),
     queries: [
       { text: `from ${logRoot}.* where ?[2] == true and ?[1] < 10 select ?[0]`, expected: ['A1'] },
       { text: `from ${logRoot}.* where ?[0] == "A1" select ?[3]`, expected: ['2026-11-18'] },
@@ -81,7 +82,7 @@ export const cases = [
   {
     format: 'xml', source: xml,
     description: 'Tagged nodes, attributes, string text and preserved CDATA; XML does not infer numeric or boolean types.',
-    schema: readFileSync(new URL('./schemas/xml.aeos', import.meta.url), 'utf8'),
+    schema: readFileSync(new URL('xml.aeos', schemaDirectory), 'utf8'),
     queries: [
       { text: `from $.xml[0].* where .@.active == "true" select .@.sku`, expected: ['A1'] },
       { text: `from $.xml[0][0][0][0] select ?`, expected: ['9.5'] },

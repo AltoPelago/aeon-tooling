@@ -1,3 +1,4 @@
+import { kindKey } from '../examples/validate-and-query/fixture-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -176,8 +177,8 @@ test('explicit root mapping supports AEOS constraints and SANSA empty-member que
 }, async () => {
   const [aeos, sansa, runtime] = await Promise.all(integrationUrls.map(url => import(url.href)));
   const schema = { rules: [
-    {path: '$.[""]', constraints: {required: true, type: 'ObjectNode'}},
-    {path: '$.[""].age', constraints: {required: true, type: 'NumberLiteral', min_value: '18'}},
+    {path: '$.[""]', constraints: {required: true, [kindKey]: 'ObjectNode'}},
+    {path: '$.[""].age', constraints: {required: true, [kindKey]: 'NumberLiteral', min_value: '18'}},
   ]};
   const telex = jsonToTelex('{"age":42,"name":"Alice"}', { mapping: 'root' });
   const valid = aeos.validateTelex(telex, schema);
