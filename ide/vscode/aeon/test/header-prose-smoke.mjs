@@ -26,7 +26,7 @@ test('the bundled editor accepts revised documents and checks their own claims',
   assert.equal(capabilities.experimental.aeonTarget, 'header-prose');
   assert.equal(capabilities.codeActionProvider, false);
   assert.equal(capabilities.hoverProvider, false);
-  assert.equal(capabilities.completionProvider, undefined);
+  assert.deepEqual(capabilities.completionProvider.triggerCharacters, ['|']);
   send('initialized', {});
   const uri = 'untitled:example.aeon';
   const text = ':mode = |strict|\nlabel:prose = >`  Hello`';
@@ -47,6 +47,15 @@ test('the bundled editor accepts revised documents and checks their own claims',
   const report = await receive(message => message.method === 'textDocument/publishDiagnostics' &&
     message.params.uri === sampleUri);
   assert.deepEqual(report.params.diagnostics, []);
+  const line = conventions.split('\n').findIndex(row => row.includes('ns=|aeon|'));
+  assert.ok(line >= 0);
+  const character = conventions.split('\n')[line].indexOf('|aeon|') + 3;
+  send('textDocument/completion', {textDocument: {uri: sampleUri}, position: {line, character}}, 3);
+  const labels = (await receive(message => message.id === 3)).result;
+  assert.deepEqual(labels.map(item => item.label), ['aeon']);
+  assert.equal(labels[0].textEdit.newText, 'aeon');
+  send('textDocument/completion', {textDocument: {uri: sampleUri}, position: {line: 0, character: 1}}, 4);
+  assert.deepEqual((await receive(message => message.id === 4)).result, []);
   send('shutdown', null, 2);
   await receive(message => message.id === 2);
   send('exit');

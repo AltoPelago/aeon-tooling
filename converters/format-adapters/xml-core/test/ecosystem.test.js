@@ -253,3 +253,20 @@ test(
     assert.equal(canonical.canonicalize(fromXmlInv).text, fromXmlInv);
   },
 );
+
+test('SANSA can read an XML declaration without mounting the prefix', {
+  skip: (!sansa || !sansaWorkbench) && 'SANSA unavailable',
+}, async () => {
+  const telex = xmlToTelex('<ap:client xmlns:ap="https://altopelago.com">Bob</ap:client>');
+  const loaded = await sansaWorkbench.namespaceFromTelexSource(telex);
+  assert.equal(loaded.ok, true, JSON.stringify(loaded.errors));
+  const read = path => {
+    const result = sansa.resolveAddress(path, loaded.namespace);
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    return result.bindings.map(binding => binding.value);
+  };
+  assert.deepEqual(read('$.xml[0].@.["xmlns:ap"]'), ['https://altopelago.com']);
+  assert.deepEqual(read('$.xml[0].@.ns'), []);
+  assert.deepEqual(read('$.<"ap">'), []);
+  assert.deepEqual(read('$.xml[0].<"ap">'), []);
+});

@@ -458,23 +458,24 @@ CDATA boundaries should not be treated as opaque semantic types merely because X
 
 ### 6.5 XML namespaces
 
-Investigate preservation of:
+For `<ap:client xmlns:ap="https://altopelago.com">Bob</ap:client>`, the adapter emits these records beneath the XML wrapper.
 
-- Qualified element names.
-- Namespace prefixes.
-- Namespace URI declarations.
-- Default namespaces.
-- Namespace-qualified attributes.
+| AES path | Kind | Tag or value |
+| --- | --- | --- |
+| `$.xml[0]` | NodeLiteral | `ap:client` |
+| `$.xml[0].@.["xmlns:ap"]` | StringLiteral | `https://altopelago.com` |
+| `$.xml[0][0]` | StringLiteral | `Bob` |
 
-For example:
+After import, the XML namespace is a [convention namespace in AES](https://aeonite.org/specs/aes-namespaces-v1.html).
+The adapter preserves qualified spellings and declarations where they occur.
+An XML-aware reader follows the declarations in scope to interpret a prefix,
+including inherited declarations and local rebindings. Two prefixes may refer
+to the same namespace. A default namespace applies to unprefixed element
+names and leaves unprefixed attribute names unqualified.
 
-```
-<user:name xmlns:user="urn:people">Alice</user:name>
-```
-
-A quoted AEON node name can preserve `user:name`, but namespace-aware interpretation requires the relationship between the prefix and its URI.
-
-The adapter must distinguish preserving qualified-name spelling from preserving expanded-name identity.
+SANSA can read the declaration at its attribute path. Importing it creates
+no local space named `ap`, GP Document label or expanded-name index. An XML
+attribute called `ns` retains its original string value.
 
 ### 6.6 Document-level constructs
 
@@ -571,7 +572,7 @@ A successful parse alone is insufficient to establish adapter correctness.
 
 1. **AES event ordering:** Can TOML-style non-contiguous table construction be represented directly, or is buffering required?
 2. **YAML anchor mapping:** Can stable binding identities and SANSA paths preserve the required relationship semantics without introducing new reference behaviour?
-3. **XML namespaces:** Should the adapter preserve qualified names, expanded names, or both?
+3. **XML namespaces:** Should an optional consumer also expose an expanded-name index?
 4. **XML document constructs:** Which constructs can be represented directly, and which require a declared preservation profile?
 5. **Source metadata:** How should adapters expose source locations, diagnostics and provenance without polluting the canonical data representation?
 6. **Atomicity:** Should adapters guarantee complete validation before publishing events, or support streaming consumers that may receive partial output before a failure?
@@ -596,7 +597,7 @@ A successful parse alone is insufficient to establish adapter correctness.
 
 - Validate the node-oriented mapping.
 - Test mixed content, repeated elements and attributes.
-- Investigate namespaces and document-level constructs.
+- Evaluate expanded-name lookup and document-level constructs.
 - Establish safe XML parser defaults.
 
 **Phase 4 — YAML**
