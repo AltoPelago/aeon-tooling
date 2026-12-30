@@ -1,8 +1,7 @@
 :aeon = {
-  conventions:conventionSet = [
+  conventions = [
     "aeon.gp.document.v1"
     "aeon.gp.context.v1"
-    "aeon.gp.convention.v1"
     "aeon.gp.security.v1"
     "aeon.gp.integrity.v1"
     "aeon.gp.signature.v1"
@@ -13,11 +12,11 @@
   }
 }
 
-type@{ns="aeon"} = "document"
+type@{ns=|aeon|} = "document"
 title@{role="headline", audience="executive"} = "Quarterly operations report"
 
-"aeon:envelope":securityEnvelope = {
-  integrity:integrityBlock = {
+"aeon:envelope" = {
+  integrity = {
     alg:string = "sha-256"
     hash:string = "deadbeef"
   }

@@ -342,3 +342,25 @@ test('enforces Aeonic resource limits', () => {
     (err) => err instanceof XmlAesError && err.counter === 'max_string_codepoints',
   );
 });
+
+test('XML convention namespaces preserve declaration scope and qualified spellings', () => {
+  const xml = '<root xmlns="urn:d" xmlns:a="urn:1" xmlns:b="urn:1">'
+    + '<a:item ns="free" a:id="1" id="2"><a:item xmlns:a="urn:2"/></a:item><b:item/></root>';
+  const records = [
+    { path: '$.xml', kind: 'NodeLiteral', tag: 'xml' },
+    { path: '$.xml[0]', kind: 'NodeLiteral', tag: 'root' },
+    { path: '$.xml[0].@.xmlns', kind: 'StringLiteral', value: 'urn:d' },
+    { path: '$.xml[0].@.["xmlns:a"]', kind: 'StringLiteral', value: 'urn:1' },
+    { path: '$.xml[0].@.["xmlns:b"]', kind: 'StringLiteral', value: 'urn:1' },
+    { path: '$.xml[0][0]', kind: 'NodeLiteral', tag: 'a:item' },
+    { path: '$.xml[0][0].@.ns', kind: 'StringLiteral', value: 'free' },
+    { path: '$.xml[0][0].@.["a:id"]', kind: 'StringLiteral', value: '1' },
+    { path: '$.xml[0][0].@.id', kind: 'StringLiteral', value: '2' },
+    { path: '$.xml[0][0][0]', kind: 'NodeLiteral', tag: 'a:item' },
+    { path: '$.xml[0][0][0].@.["xmlns:a"]', kind: 'StringLiteral', value: 'urn:2' },
+    { path: '$.xml[0][1]', kind: 'NodeLiteral', tag: 'b:item' },
+  ];
+  assert.deepEqual(xmlToAes(xml), records);
+  const blocks = records.map(record => Object.entries(record).map(pair => pair.join('=')).join('\n'));
+  assert.equal(xmlToTelex(xml), 'telex.aes=1\n\n' + blocks.join('\n\n') + '\n');
+});

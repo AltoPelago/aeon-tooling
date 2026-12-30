@@ -51,6 +51,27 @@ and `xml:space` controls it within the document. `preserveCdata: false` or CLI
 reports invalid syntax and resource limits with source locations and paths.
 Source offsets count UTF-16 code units. Columns count Unicode scalar values.
 
+## XML namespaces in AES
+
+For `<ap:client xmlns:ap="https://altopelago.com">Bob</ap:client>`, the adapter emits these records beneath the XML wrapper.
+
+| AES path | Kind | Tag or value |
+| --- | --- | --- |
+| `$.xml[0]` | NodeLiteral | `ap:client` |
+| `$.xml[0].@.["xmlns:ap"]` | StringLiteral | `https://altopelago.com` |
+| `$.xml[0][0]` | StringLiteral | `Bob` |
+
+After import, the XML namespace is a [convention namespace in AES](https://aeonite.org/specs/aes-namespaces-v1.html).
+The adapter preserves qualified spellings and declarations where they occur.
+An XML-aware reader follows the declarations in scope to interpret a prefix,
+including inherited declarations and local rebindings. Two prefixes may refer
+to the same namespace. A default namespace applies to unprefixed element
+names and leaves unprefixed attribute names unqualified.
+
+SANSA can read the declaration at its attribute path. Importing it creates
+no local space named `ap`, GP Document label or expanded-name index. An XML
+attribute called `ns` retains its original string value.
+
 ## Import and export
 
 ```js
