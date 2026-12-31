@@ -1,0 +1,68 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { documentExample } from '../example.js'
+
+// Exercise the same local package aliases and grammar selection as the IDE.
+const server = await createServer({
+  mode: 'header-prose',
+  server: { middlewareMode: true, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true }
+})
+after(() => server.close())
+const { analyze } = await server.ssrLoadModule('/analysis.js')
+const { hint, suggestions } = await server.ssrLoadModule('/hints.js')
+
+test('expanded header and multiline prose appear in the outline and hints', () => {
+  const { symbols, diagnostics, marks } = analyze(documentExample)
+  assert.deepEqual(diagnostics, [])
+  const [profile, brief] = symbols
+  assert.equal(profile.name, ':profile')
+  assert.equal(hint('  profile =', profile)[0], 'Document header')
+  assert.equal(brief.type, 'prose')
+  assert.equal(hint('  Map the lunar surface.', brief)[0], 'Prose')
+  const strings = marks.filter(m => m[2] === 'tok-string').map(([a,b]) => documentExample.slice(a,b))
+  assert.ok(strings.includes('  Map the lunar surface.'))
+  assert.ok(!suggestions('x = ~', symbols).options.some(o => o.label.includes('profile')))
+})
+
+test('header placement, strict mode and prose diagnostics use the new grammar', () => {
+  for (const [source, code] of [
+    ['x = 1\n:mode = |strict|', 'SYNTAX_ERROR'],
+    [':mode = |strict|\nx = 1', 'UNTYPED_VALUE_IN_STRICT_MODE'],
+    ['brief:prose = >`oops', 'UNTERMINATED_STRING']
+  ]) assert.equal(analyze(source).diagnostics[0].source, code)
+  const source = ':profile = "🌐"\nbrief:prose = "bad"'
+  const [error] = analyze(source).diagnostics
+  assert.equal(error.source, 'DATATYPE_LITERAL_MISMATCH')
+  assert.equal(source.slice(error.from, error.to), '"bad"')
+  assert.deepEqual(analyze(source.replace('"bad"', '>`good`')).diagnostics, [])
+})
+
+test('header and prose completions produce compilable documents', () => {
+  const { options } = suggestions(':', [])
+  assert.deepEqual(options.map(o => o.label), ['aeon', 'profile', 'mode'])
+  for (const option of options) assert.deepEqual(analyze(':' + option.apply).diagnostics, [])
+  assert.ok(suggestions('x:', []).options.some(o => o.label === 'prose'))
+  for (const before of ['x:prose = ', 'x = >']) {
+    const { prefix, options } = suggestions(before, [])
+    assert.deepEqual(analyze(before.slice(0, before.length - prefix.length) + options[0].label).diagnostics, [])
+  }
+})
+
+test('partial reference suggestions never mask a compiler failure', () => {
+  const result = analyze(':profile = "core"\nx = 1\ny = ~')
+  assert.ok(result.diagnostics.length)
+  assert.deepEqual(result.symbols, [])
+  assert.deepEqual(suggestions('y = ~', result.references).options.map(o => o.label), ['x'])
+})
+
+test('references recover after an empty result, including with a trailing newline', () => {
+  const start = 'x = 1\ncopy = '
+  assert.deepEqual(analyze(start).references, [])
+  for (const suffix of ['~', '~\n', '~>x\n']) {
+    const result = analyze(start + suffix)
+    assert.ok(result.references.some(s => s.path === 'x'))
+  }
+  assert.deepEqual(analyze('"x.*y" = {child = 1}').symbols.map(s => s.name), ['x.*y', 'child'])
+})
