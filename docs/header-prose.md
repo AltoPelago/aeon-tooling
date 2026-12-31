@@ -16,6 +16,10 @@ The renderer generates a transport header with a symbolic mode, profile, optiona
 
 ## Editors and web
 
+[AEON Studio](../web/ide/README.md) uses the built local compiler and highlighter
+with `npm run dev:local --prefix web/ide`. The local mode supports header and
+prose hints, completions, an outline and live compiler diagnostics.
+
 Set `aeon.grammarTarget` to `header-prose` and reload VS Code to request candidate diagnostics. The extension stops a server that fails to acknowledge the target. Completion is limited to GP convention namespace labels. Historical code actions, hover and general completion are unavailable for this target. The VS Code and Pulsar TextMate grammars and Sublime syntax color the header prefix and prose opener. Lexical scopes do not certify a header's placement. Neovim, Tree-sitter and Quick Look remain unqualified for this candidate.
 
 With a matching highlight package, `<aeon-code-block aeon-target="header-prose">` passes the selected target to the highlighter and copies its source without trimming boundary whitespace.

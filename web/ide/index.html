@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEON Studio</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#ac9aff" d="M1 28 14 4h5L6 28z"/><path fill="#7161fa" d="M10 28 21 8l10 20h-6l-4-9-5 9z"/></svg>
+  <strong>AEON <span>Studio</span></strong>
+  <nav>
+    <button id="new"><i data-lucide="plus"></i>New</button>
+    <button id="open"><i data-lucide="folder-open"></i>Open</button>
+    <input hidden type="file" id="file" accept=".aeon,text/plain">
+    <button id="download"><i data-lucide="download"></i>Download</button>
+  </nav>
+</header>
+<main>
+  <section id="workspace">
+    <div id="toolbar">
+      <div class="tab"><i data-lucide="file-code-2"></i><b id="filename"></b><span id="dirty" hidden>●</span></div>
+      <button id="suggest"><i data-lucide="sparkles"></i>Suggest <kbd>Ctrl Space</kbd></button>
+      <button id="toggle" title="Toggle writing panel" aria-label="Toggle writing panel"><i data-lucide="panel-right"></i></button>
+    </div>
+    <div id="editor"></div>
+    <div id="problems">
+      <button id="collapse" aria-expanded="true">Problems <b id="count">0</b><i data-lucide="chevron-down"></i></button>
+      <div id="results" aria-live="polite"></div>
+    </div>
+  </section>
+  <aside>
+    <h2><i data-lucide="list-tree"></i>Document outline</h2>
+    <div id="outline"></div>
+    <section id="hint">
+      <h2><i data-lucide="lightbulb"></i>Writing hint</h2>
+      <h3></h3><p></p><pre></pre>
+    </section>
+  </aside>
+</main>
+<footer><span id="status"></span><span id="position"></span><span>UTF-8</span><span id="grammar">AEON 0.21.0</span></footer>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

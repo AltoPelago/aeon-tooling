@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { EditorState } from '@codemirror/state'
+import { insertBracket } from '@codemirror/autocomplete'
+import { foldable, foldEffect, foldedRanges, unfoldEffect } from '@codemirror/language'
+import { aeonPairs, insertAttributes } from './indentation.js'
+import { editorSetup, setFolds } from './editor-setup.js'
+import { afterKey, foldRanges } from './structure.js'
+
+test('@ inserts an editable brace pair after binding keys and node tags', () => {
+  for (const prefix of ['title', '  "my key"', 'obj = {\n  x', '<scene', 'on', ':profile']) {
+    const head = prefix.length
+    const suffix = prefix === '<scene' ? '>' : ':string = "ok"'
+    const state = EditorState.create({
+      doc: prefix + suffix, selection: { anchor: head }, extensions: [editorSetup, aeonPairs]
+    })
+    let result
+    const view = { state, dispatch: transactions => { result = transactions.at(-1).state } }
+    assert.equal(insertAttributes(view, head, head, '@'), true, prefix)
+    assert.equal(result.sliceDoc(), prefix + '@{}' + suffix)
+    assert.equal(result.selection.main.head, head + 2)
+    const closed = insertBracket(result, '}').state
+    assert.equal(closed.sliceDoc(), result.sliceDoc())
+    assert.equal(closed.selection.main.head, head + 3)
+  }
+})
+
+test('@ stays literal in comments, prose, strings, references, values and datatypes', () => {
+  for (const source of ['// title', 'x = >`\n  word', 'x = "me', 'x = ~name', 'x = ~>name',
+    'x = true', 'x:string', 'x:list<string', 'x = [\n  "text"', 'x = "test"', '']) {
+    assert.equal(afterKey(source), false, source)
+  }
+})
+
+const source = '<scene (\n  {\n    tags:list<string> = [\n      "}"\n    ]\n    msg = >`\n      <node> ]\n    `\n  }\n)>'
+
+test('folds cover multiline nodes, objects, lists and prose without swallowing delimiters', () => {
+  const folds = foldRanges(source)
+  assert.equal(folds.size, 4)
+  for (const [line, left, right] of [[1, '<scene', '>'], [2, '{', '}'], [3, '[', ']'], [6, '>`', '`']]) {
+    const { from, to } = folds.get(line)
+    assert.ok(source.slice(0, from).endsWith(left))
+    assert.ok(source.slice(to).startsWith(right))
+  }
+  for (const doc of ['// {\n// }', 'x = { a = 1 }', 'x:list<\nstring> = []', 'x = {\na = 1', 'text = `\n{\n}`'])
+    assert.equal(foldRanges(doc).size, 0, doc)
+})
+
+test('nested folds survive reopening parents and stale ranges clear on edit', () => {
+  let state = EditorState.create({ doc: source, extensions: editorSetup })
+  const folds = foldRanges(source)
+  state = state.update({ effects: setFolds.of(folds) }).state
+  const line = state.doc.line(3)
+  assert.deepEqual(foldable(state, line.from, line.to), folds.get(3))
+  for (const effect of [foldEffect.of(folds.get(3)), foldEffect.of(folds.get(1)), unfoldEffect.of(folds.get(1))])
+    state = state.update({ effects: effect }).state
+  assert.equal(foldedRanges(state).size, 1)
+  assert.equal(state.sliceDoc(), source)
+  state = state.update({ changes: { from: 0, insert: ' ' } }).state
+  assert.equal(foldable(state, 0, state.doc.line(1).to), null)
+})

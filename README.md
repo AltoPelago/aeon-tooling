@@ -13,6 +13,7 @@ It groups tooling by product and integration surface:
 - `converters/`: document and format translation tools.
 - `tools/aes-cast/`: policy-driven casting of portable AES values and datatypes.
 - `tools/projected-aeon/`: deterministic AEON representations under explicit projection contracts.
+- [`web/ide/`](web/ide/README.md) runs AEON Studio, a browser editor with compiler diagnostics, completions and a document outline.
 - `web/highlighter/`: browser/web syntax highlighting components.
 - `language-spec/`
 - `scripts/`

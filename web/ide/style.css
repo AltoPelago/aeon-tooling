@@ -1,0 +1,78 @@
+* { box-sizing: border-box }
+:root { font: 14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color: #20253b; --line: #e3e6ee; --purple: #6245cc; --mono: "SFMono-Regular",Consolas,"Liberation Mono",monospace }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) auto }
+button { font: inherit; color: inherit; border: 0; background: transparent; cursor: pointer; border-radius: 6px; padding: 8px 10px }
+button:hover { background: #eceefa }
+header, footer, nav, button, .tab, #toolbar, h2 { display: flex; align-items: center; gap: 9px }
+header { background: #181b30; color: white; height: 64px; padding: 0 22px }
+strong { font-size: 18px; letter-spacing: .4px }
+strong span { font-weight: 400; color: #ccd0e4 }
+nav, #suggest, #position { margin-left: auto }
+nav button { padding: 10px 14px; font-weight: 500 }
+nav button:hover { background: #343952 }
+#download { background: #7155df }
+#download:hover { background: #6041d0 }
+main { display: flex; position: relative }
+#workspace { min-width: 0; flex: 1; display: grid; grid-template-rows: auto minmax(0,1fr) auto }
+#toolbar { background: #f7f8fc; border-bottom: 1px solid var(--line); padding-right: 12px; height: 48px; color: #525971; font-size: 13px }
+.tab { height: 49px; border-top: 3px solid var(--purple); background: white; border-right: 1px solid var(--line); padding: 0 22px; min-width: 0; color: var(--purple) }
+#filename { color: #272c42; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550 }
+#dirty { font-size: 10px }
+kbd { font-family: inherit; font-size: 11px; background: white; border: 1px solid #dadde8; padding: 3px 5px; border-radius: 4px; white-space: nowrap }
+#editor { min-height: 0; overflow: hidden }
+.cm-editor { height: 100%; font-size: 15px }
+#editor .cm-scroller { font-family: var(--mono); line-height: 1.7 }
+#editor .cm-content { padding: 16px 0 }
+#editor .cm-gutters { background: white; color: #8991a6; border: 0; padding-left: 10px; font-size: 13px }
+#editor .cm-activeLine, #editor .cm-activeLineGutter { background: #f4f2ff }
+#editor .cm-activeLineGutter { color: var(--purple) }
+#editor .cm-line { padding: 0 14px }
+#editor .cm-tooltip { font-size: 13px; background: white; border: 1px solid var(--line); box-shadow: 0 6px 20px #17114418 }
+#editor .cm-tooltip-autocomplete li[aria-selected] { background: var(--purple); color: white }
+.tok-key { color: #19489a }
+.tok-type { color: #843fc1 }
+.tok-string { color: #08735b }
+.tok-comment { color: #68768a; font-style: italic }
+.tok-temporal, .tok-number { color: #b44b10 }
+.tok-binding, .tok-literal { color: #b32870 }
+.tok-punct, .tok-operator { color: #5a617a }
+aside { display: flex; flex-direction: column; width: clamp(285px,25vw,385px); border-left: 1px solid var(--line); background: #fafbfe }
+.toggle aside { display: none }
+h2, #collapse { font-size: 14px; font-weight: 600; margin: 0; padding: 0 20px; height: 48px; flex-shrink: 0 }
+h2 svg, #suggest svg { color: var(--purple) }
+#outline { flex: 1; overflow: auto; font-size: 13px; padding: 8px 0; border-top: 1px solid var(--line); color: #626c83; text-align: center }
+#outline button, #results button { width: 100%; border-radius: 0; padding: 9px 20px; text-align: left }
+#outline button { font: 13px var(--mono); color: #323955 }
+#outline button::before { content: ''; width: 6px; height: 6px; border: 1.5px solid #8272da; border-radius: 2px; flex-shrink: 0 }
+#outline .active { background: #ece9ff; color: #5637be }
+#outline span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+small { margin-left: auto; font: 12px var(--mono); color: #69728a; white-space: nowrap }
+#hint { border-top: 1px solid var(--line); max-height: 46%; overflow: auto; padding: 0 20px 22px }
+#hint h2 { padding: 0 }
+h3 { font: 600 14px var(--mono); color: var(--purple); margin: 6px 0 }
+p { color: #535e74; font-size: 14px; line-height: 1.5; margin: 8px 0 14px }
+pre { background: #eeeff8; border-radius: 6px; padding: 12px; font: 13px/1.5 var(--mono); margin: 0; white-space: pre-wrap }
+#problems { border-top: 1px solid var(--line) }
+#collapse { width: 100%; border-radius: 0; height: 42px }
+#count { background: #edeafa; color: var(--purple); padding: 3px 7px; border-radius: 12px; font-size: 12px }
+#collapse svg { margin-left: auto }
+[aria-expanded=false] svg { transform: rotate(180deg) }
+#results { height: clamp(56px,10vh,128px); overflow: auto; font-size: 13px; color: #535e74; padding-top: 5px; overflow-wrap: anywhere }
+#results svg { color: #148668; vertical-align: middle; margin: 0 9px 0 20px; flex-shrink: 0 }
+#results button svg { margin: 0; color: #c97900 }
+#results .error svg { color: #cd334a }
+footer { background: #f6f7fb; border-top: 1px solid var(--line); color: #535e74; padding: 7px 20px; font-size: 12px; gap: 22px }
+#status { color: #186858 }
+@media(max-width: 800px) {
+  aside { display: none; position: absolute; right: 0; top: 48px; bottom: 0; z-index: 5; box-shadow: -8px 0 24px #20253b10 }
+  .toggle aside { display: flex }
+  kbd, strong span, nav svg, footer span:nth-child(3) { display: none }
+  nav, header, footer { gap: 4px }
+  header, footer { padding-inline: 8px }
+  nav button, .tab { padding-inline: 8px }
+  #toolbar { gap: 0; padding-right: 2px }
+  .cm-editor { font-size: 13px }
+}
+.tok-symbol { color: #a42e70 }
+#editor .cm-foldGutter .cm-gutterElement span { display: inline-block; width: 16px; color: #7664bd; text-align: center; cursor: pointer }
+#editor .cm-foldGutter .cm-gutterElement span:hover, #editor .cm-foldPlaceholder { background: #ece9ff; color: #5637be; border: 0; border-radius: 4px }
