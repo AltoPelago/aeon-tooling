@@ -78,8 +78,8 @@ for (const [format, input, path, mapping, toAes, toAeon, toTelex, version] of ca
     const expected = toTelex(input);
     for (const sourceMetadata of [true, false]) {
       const rendered = toAeon(input, { sourceMetadata, sortKeys: false });
-      const body = core.compileToTelex(rendered);
-      const document = core.compileToTelex(rendered, { includeHeaders: true });
+      const body = core.compileToTelex(rendered, { compile: { target: 'legacy' } });
+      const document = core.compileToTelex(rendered, { compile: { target: 'legacy' }, includeHeaders: true });
       assert.deepEqual(body.compile.errors, []);
       assert.deepEqual(document.compile.errors, []);
       const provenance = document.compile.header.fields.get('provenance');
@@ -108,8 +108,8 @@ test('JSON provenance on and off preserves an authored body key and exact Telex'
 
   for (const sourceMetadata of [true, false]) {
     const source = jsonToAeon(input, { sourceMetadata, sortKeys: false });
-    const body = core.compileToTelex(source);
-    const document = core.compileToTelex(source, { includeHeaders: true });
+    const body = core.compileToTelex(source, { compile: { target: 'legacy' } });
+    const document = core.compileToTelex(source, { compile: { target: 'legacy' }, includeHeaders: true });
     assert.deepEqual(body.compile.errors, []);
     assert.deepEqual(document.compile.errors, []);
     assert.deepEqual(body.records, expected);

@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 export const formats = ['aeon', 'json', 'xml', 'toml', 'yaml', 'alog'];
+const legacyTelex = { compile: { target: 'legacy' } };
 const imports = { json: jsonToDocument, toml: tomlToDocument, xml: xmlToDocument, yaml: yamlToAesWithAnnotations, alog: alogToDocument };
 export class ConversionError extends Error {
   constructor(message, path, code = 'UNREPRESENTABLE') { super(message); this.name = 'ConversionError'; this.code = code; this.path = path; }
@@ -38,9 +39,9 @@ export async function loadCompiler() {
     : new URL('../../../../aeon/implementations/typescript/packages/core/dist/index.js', import.meta.url);
   try {
     const core = await import(url.href);
-    const check = core.compileToTelex('"" = 1');
+    const check = core.compileToTelex('"" = 1', legacyTelex);
     if (check.compile.errors.length) throw new Error('Compiler lacks empty-key support');
-    const nodes = core.compileToTelex('<xml(<element>)>');
+    const nodes = core.compileToTelex('<xml(<element>)>', legacyTelex);
     if (nodes.compile.errors.length || !nodes.records.some(record =>
       record.path === '$.xml[0]' && record.kind === 'NodeLiteral' && record.tag === 'element')) {
       throw new Error('Compiler lacks tagged-node support');
@@ -372,7 +373,7 @@ export function createConverter(core) {
     let annotations = [];
     let provenance;
     if (from === 'aeon') {
-      const result = core.compileToTelex(source, {maxInputBytes: 1_048_576, maxEvents: 100_000});
+      const result = core.compileToTelex(source, { compile: { ...legacyTelex.compile, maxInputBytes: 1_048_576, maxEvents: 100_000 } });
       if (result.compile.errors.length) {
         const first = result.compile.errors[0];
         const error = new ConversionError(first.message, first.path, first.code ?? 'AEON_PARSE');

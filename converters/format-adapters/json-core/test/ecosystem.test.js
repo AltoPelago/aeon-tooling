@@ -121,7 +121,7 @@ test('JSON and the equivalent AEON document produce identical Telex (AEON compil
     const root = generate(i, { safe: false });
     const json = toJson(root);
     const aeon = toAeonDocument(root);
-    const compiled = core.compileToTelex(aeon, {});
+    const compiled = core.compileToTelex(aeon, { compile: { target: 'legacy' } });
     assert.deepEqual(compiled.compile.errors, [], `AEON rejected:\n${aeon}`);
     assert.equal(jsonToTelex(json), compiled.telex, `seed ${i}\nJSON: ${json}\nAEON: ${aeon}`);
   }
@@ -142,17 +142,17 @@ test('JSON -> AEON matches canonical AEON representation (@altopelago/aeon-canon
     const json = toJson(root);
     const aeon = toAeonDocument(root);
     const fromJson = jsonToAeon(json, { sourceMetadata: false });
-    const expectedCanonical = canonical.canonicalize(aeon);
+    const expectedCanonical = canonical.canonicalize(aeon, { target: 'legacy' });
     assert.deepEqual(expectedCanonical.errors, [], `canonicalize rejected seed ${i}:\n${aeon}`);
     assert.equal(fromJson, expectedCanonical.text, `seed ${i}\nJSON: ${json}`);
     // Verify idempotence when passed through canonicalize() again
-    assert.equal(canonical.canonicalize(fromJson).text, fromJson, `seed ${i} not idempotent`);
+    assert.equal(canonical.canonicalize(fromJson, { target: 'legacy' }).text, fromJson, `seed ${i} not idempotent`);
   }
 
   // Also check examples/inventory.json
   const inventoryJson = readFileSync(new URL('../examples/inventory.json', import.meta.url), 'utf8');
   const inventoryAeon = jsonToAeon(inventoryJson);
-  const reCanonicalized = canonical.canonicalize(inventoryAeon);
+  const reCanonicalized = canonical.canonicalize(inventoryAeon, { target: 'legacy' });
   assert.deepEqual(reCanonicalized.errors, []);
   assert.equal(inventoryAeon, reCanonicalized.text);
 });

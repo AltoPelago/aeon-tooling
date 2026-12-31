@@ -113,7 +113,7 @@ database = {
     assert.deepEqual(validated.diagnostics, []);
     assert.equal(aes.canonicalizeTelex(tomlTelex), tomlTelex);
 
-    const aeonCompiled = core.compileToTelex(aeonDoc, {});
+    const aeonCompiled = core.compileToTelex(aeonDoc, { compile: { target: 'legacy' } });
     assert.deepEqual(aeonCompiled.compile.errors, []);
     assert.equal(tomlTelex, aeonCompiled.telex);
   },
@@ -249,17 +249,17 @@ database = {
 `;
 
     const fromToml = tomlToAeon(tomlDoc, { sourceMetadata: false });
-    const expectedCanonical = canonical.canonicalize(aeonDoc);
+    const expectedCanonical = canonical.canonicalize(aeonDoc, { target: 'legacy' });
     assert.deepEqual(expectedCanonical.errors, []);
     assert.equal(fromToml, expectedCanonical.text);
     // Verify idempotence when re-canonicalized
-    assert.equal(canonical.canonicalize(fromToml).text, fromToml);
+    assert.equal(canonical.canonicalize(fromToml, { target: 'legacy' }).text, fromToml);
 
     // Also verify both example TOML files produce idempotent canonical AEON
     for (const name of ['cluster', 'inventory']) {
       const src = readFileSync(resolve(here, '..', 'examples', `${name}.toml`), 'utf8');
       const aeonText = tomlToAeon(src);
-      const reCanon = canonical.canonicalize(aeonText);
+      const reCanon = canonical.canonicalize(aeonText, { target: 'legacy' });
       assert.deepEqual(reCanon.errors, [], `${name}.toml canonical errors`);
       assert.equal(aeonText, reCanon.text, `${name}.toml canonical idempotence`);
     }

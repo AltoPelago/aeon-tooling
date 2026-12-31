@@ -15,7 +15,9 @@ import { inferDatatypes, portableTrimticks, transformRecords } from './transform
 
 export { encodeProjectionContract, normalizeProjectionContract, ProjectionError } from './contract.js';
 
-const coreOptions = { emitAnnotations: false };
+// Projection v1 preserves trimtick strings and the historical header plane.
+const grammar = { target: 'legacy' };
+const coreOptions = { ...grammar, emitAnnotations: false };
 const inputError = 'PROJECT_INVALID_INPUT';
 const outputError = 'PROJECT_UNREPRESENTABLE';
 const canonicalMapping = {
@@ -23,7 +25,7 @@ const canonicalMapping = {
   routeMappingRevision: CANONICAL_HEADER_MAPPING_REVISION,
 };
 const legacyHeaderRoot = /^\$\.\[("(?:\\.|[^"\\])*")\]/u;
-const defaultRecords = readSource(canonicalize('').text, outputError).records;
+const defaultRecords = readSource(canonicalize('', grammar).text, outputError).records;
 
 export function projectAeon(source, options) {
   return projectSource(source, normalizeProjectionContract(options));
@@ -180,7 +182,7 @@ function projectSource(source, contract, compiled) {
 }
 
 function canonicalSource(source, option) {
-  const { text, errors } = canonicalize(source);
+  const { text, errors } = canonicalize(source, grammar);
   if (errors.length) throw diagnosticError(outputError, errors[0], option);
   return text;
 }

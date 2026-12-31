@@ -100,10 +100,10 @@ test('real Core binds each comment to its path; canonicalization preserves value
   const core=await import(coreUrl);const {canonicalize}=await import(canonicalUrl);
   const input='created: !CustomDate 2026-11-16\nvalues: [!Text "001", {"": !Text "a\\r\\nb"}]';
   const bundle=read(input);const output=yamlToAeon(input,options);
-  const result=core.compile(output);assert.deepEqual(result.errors,[]);
+  const result=core.compile(output, { target: 'legacy' });assert.deepEqual(result.errors,[]);
   assert.deepEqual(result.annotations.map(a=>[a.raw,a.target]),bundle.annotations.map(a=>[a.raw,a.target]));
-  assert.deepEqual(core.compileToTelex(output).records,bundle.records);
-  const canonical=canonicalize(output);assert.deepEqual(canonical.errors,[]);
+  assert.deepEqual(core.compileToTelex(output, { compile: { target: 'legacy' } }).records,bundle.records);
+  const canonical=canonicalize(output, { target: 'legacy' });assert.deepEqual(canonical.errors,[]);
   assert.equal(canonical.text,aesToAeon(bundle.records));assert.doesNotMatch(canonical.text,/yaml\.tag/);
   assert.deepEqual(core.compile(yamlToAeon('!<tag:example.com,2026:x@/evil> hello',options)).errors,[]);
 });

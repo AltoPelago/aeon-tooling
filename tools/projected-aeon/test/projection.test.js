@@ -22,6 +22,7 @@ function portable(source, options = {}) {
   // This test oracle must not assume which mapping Core's default Telex
   // exporter uses while the providers move through the breaking v1 cutover.
   const compiled = compile(source, {
+    target: 'legacy',
     emitAnnotations: false,
     ...options.compile,
   });
@@ -60,7 +61,7 @@ test('default projection matches Canonical AEON byte for byte', () => {
     'z = "hello\\r\\nworld"\na = ~z\n<product\\A\\:VendorItem(1.00, "name")>\n',
     '\uFEFFx=1\r\ny=[3,2,1]\r\n',
   ]) {
-    const canonical = canonicalize(source);
+    const canonical = canonicalize(source, { target: 'legacy' });
     assert.deepEqual(canonical.errors, []);
     assert.equal(projectAeon(source), canonical.text);
     assert.equal(projectAeon(source, { version: 1 }), canonical.text);
