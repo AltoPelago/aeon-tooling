@@ -31,7 +31,7 @@ function diagnostic(issue, severity, length) {
 
 export function analyze(source) {
   const { events, errors, warnings } = compile(source, { ...grammar, recovery: true, emitAnnotations: false })
-  const symbols = events.filter(event => (local || event.sourcePlane === 'body') && !event.normalizedPath.includes('.*')).map(event => ({
+  const symbols = events.filter(event => (local || event.sourcePlane === 'body') && !event.path.segments.some(segment => segment.type === 'index')).map(event => ({
     path: event.normalizedPath.slice(2),
     header: event.sourcePlane === 'header',
     name: event.sourcePlane === 'header' ? ':' + event.key : event.key,
@@ -43,8 +43,9 @@ export function analyze(source) {
   // Candidate compilation deliberately emits no events on errors. Only use
   // a valid prefix for completion, never to certify or outline invalid input.
   let references = symbols
-  if (local && errors.length && /~>?[\w.-]*$/.test(source)) {
-    const prefix = source.slice(0, Math.max(0, source.lastIndexOf('\n')))
+  const tail = local && errors.length ? source.trimEnd() : ''
+  if (/~>?[\w.-]*$/.test(tail)) {
+    const prefix = tail.slice(0, Math.max(0, tail.lastIndexOf('\n')))
     references = compile(prefix, grammar).events.filter(e => e.sourcePlane === 'body')
       .map(e => ({ path: e.normalizedPath.slice(2), type: e.datatype }))
   }

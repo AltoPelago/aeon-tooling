@@ -56,3 +56,13 @@ test('partial reference suggestions never mask a compiler failure', () => {
   assert.deepEqual(result.symbols, [])
   assert.deepEqual(suggestions('y = ~', result.references).options.map(o => o.label), ['x'])
 })
+
+test('references recover after an empty result, including with a trailing newline', () => {
+  const start = 'x = 1\ncopy = '
+  assert.deepEqual(analyze(start).references, [])
+  for (const suffix of ['~', '~\n', '~>x\n']) {
+    const result = analyze(start + suffix)
+    assert.ok(result.references.some(s => s.path === 'x'))
+  }
+  assert.deepEqual(analyze('"x.*y" = {child = 1}').symbols.map(s => s.name), ['x.*y', 'child'])
+})

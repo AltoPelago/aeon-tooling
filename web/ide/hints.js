@@ -41,8 +41,17 @@ export function hint(line, symbol) {
 
 export function suggestions(before, symbols, explicit) {
   // Avoid offering completions in a quoted value or after an inline comment.
-  const unquoted = before.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g, ' ')
-  if (/["'`]|\/\//.test(unquoted)) return
+  // Scan once. A failed quoted match must not retry every escaped delimiter.
+  let quote = ''
+  for (let i = 0; i < before.length; i++) {
+    const char = before[i]
+    if (quote) {
+      if (char === '\\') i++
+      else if (char === quote) quote = ''
+    } else if (char === '"' || char === "'" || char === '`') quote = char
+    else if (char === '/' && before[i + 1] === '/') return
+  }
+  if (quote) return
   const header = local && before.match(/^\s*:([\w-]*)$/)
   if (header) return {
     prefix: header[1],
@@ -62,12 +71,13 @@ export function suggestions(before, symbols, explicit) {
     prefix: typed[1],
     options: [...types].map(([label, [info, detail]]) => ({ label, type: 'type', info, detail }))
   }
-  const value = before.match(/(?::([\w<>]+))?\s*=\s*([\w-]*)$/)
+  const equals = before.lastIndexOf('=')
+  const value = equals < 0 ? null : before.slice(equals + 1).match(/^\s*([\w-]*)$/)
   if (value) {
-    const type = value[1]
+    const type = before.slice(0, equals).trimEnd().match(/:([\w<>]+)$/)?.[1]
     const choices = type === 'toggle' ? ['on', 'off'] : type === 'boolean' ? ['true', 'false']
       : types.has(type) ? [types.get(type)[1]] : ['true', 'false', 'on', 'off']
-    return { prefix: value[2], options: choices.map(label => ({ label, type: 'constant' })) }
+    return { prefix: value[1], options: choices.map(label => ({ label, type: 'constant' })) }
   }
   if (explicit && /^\s*[\w-]*$/.test(before)) return {
     prefix: before.trimStart(),

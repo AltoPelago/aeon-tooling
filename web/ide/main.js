@@ -15,7 +15,7 @@ const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert }
 const refreshIcons = () => createIcons({ icons, attrs: { width: 17, height: 17 } })
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
-let revision = 0, timer, symbols = [], references = [], original
+let revision = 0, timer, symbols = [], original, pendingReferences
 const paint = StateEffect.define()
 const colors = StateField.define({
   create: () => Decoration.none,
@@ -27,7 +27,7 @@ const colors = StateField.define({
   provide: field => EditorView.decorations.from(field)
 })
 
-function complete(context) {
+async function complete(context) {
   const line = context.state.doc.lineAt(context.pos)
   const before = line.text.slice(0, context.pos - line.from)
   if (/^\s*\/\//.test(before)) return null
@@ -50,6 +50,13 @@ function complete(context) {
       }))
     }
   }
+  // A typed reference may request completion before the debounced worker runs.
+  let references = []
+  if (/~>?[\w.-]*$/.test(before)) {
+    context.addEventListener('abort', () => {}, { onDocChange: true })
+    references = await pendingReferences.promise
+    if (context.aborted || view.state.doc !== context.state.doc) return null
+  }
   const result = suggestions(before, references, context.explicit)
   return result ? { from: context.pos - result.prefix.length, options: result.options } : null
 }
@@ -63,11 +70,15 @@ function updateCursor(state) {
   $('#hint h3').textContent = title
   $('#hint p').textContent = text
   $('#hint pre').textContent = example
-  Array.from($('#outline').children).forEach((row, i) => row.classList.toggle('active', i === active))
+  const outline = $('#outline')
+  outline.querySelector('.active')?.classList.remove('active')
+  outline.children[active]?.classList.add('active')
 }
 
 function check(state) {
   clearTimeout(timer)
+  pendingReferences?.resolve([])
+  pendingReferences = Promise.withResolvers()
   revision++
   $('#dirty').hidden = state.doc.eq(original)
   $('#status').textContent = 'Checking…'
@@ -93,7 +104,6 @@ function load(name, doc, anchor = 0) {
   const state = EditorState.create({ doc, extensions, selection: { anchor } })
   original = state.doc
   symbols = []
-  references = []
   $('#filename').textContent = name
   document.title = name + ' · AEON Studio'
   $('#outline').replaceChildren()
@@ -125,14 +135,16 @@ function render({ diagnostics, marks, folds = new Map(), symbols: outline, refer
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
   ] })
   symbols = outline
-  references = paths
+  pendingReferences.resolve(paths)
   $('#outline').inert = false
-  $('#outline').replaceChildren(...symbols.map(s => {
+  const rows = document.createDocumentFragment()
+  for (const s of symbols) {
     const button = row(s.from, s.name, s.type.replace('clonereference', 'reference'))
     button.style.paddingLeft = 20 + Math.min(6, s.depth) * 18 + 'px'
     button.title = s.path
-    return button
-  }))
+    rows.append(button)
+  }
+  $('#outline').replaceChildren(rows)
   if (!symbols.length) $('#outline').textContent = 'No bindings yet'
   updateCursor(view.state)
   $('#count').textContent = diagnostics.length
@@ -166,7 +178,7 @@ worker.onmessage = ({ data }) => {
 }
 
 function canReplace() {
-  return view.state.doc.eq(original) || confirm('Discard changes to this document? Download first to keep a copy.')
+  return view.state.doc.eq(original) || confirm('Discard changes to this document? Make sure you have kept a downloaded copy.')
 }
 function openFile() {
   $('#file').click()
@@ -190,8 +202,8 @@ function download() {
   link.download = /\.aeon$/i.test(name) ? name : name + '.aeon'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
-  original = view.state.doc
-  $('#dirty').hidden = true
+  // A Blob link cannot report cancellation or successful persistence.
+  // Keep the loaded baseline for New, Open and beforeunload protection.
   return true
 }
 window.addEventListener('beforeunload', event => {

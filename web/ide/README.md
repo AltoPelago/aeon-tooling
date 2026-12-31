@@ -90,4 +90,6 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   screens use the panel button next to **Suggest**.
 - Use **Open** or Ctrl/Cmd+O to read a local file. **Download** or Ctrl/Cmd+S
   creates a copy with LF line endings. There is no autosave. Keep the download
-  before leaving or replacing the document.
+  before leaving or replacing the document. The dot shows changes since
+  opening the document. A download request leaves the discard warning active
+  because the browser does not tell the editor whether you kept the file.

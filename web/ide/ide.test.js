@@ -54,3 +54,20 @@ test('no suggestions inside line comments or quoted values', () => {
   assert.equal(suggestions('message = "today:', []), undefined)
   assert.equal(suggestions('a = "x" // note:', []), undefined)
 })
+
+test('quoted wildcard text is a member, while list elements are omitted', () => {
+  const result = analyze('"x.*y" = { child = 1 }\nnums = [1]')
+  assert.deepEqual(result.diagnostics, [])
+  assert.deepEqual(result.symbols.map(s => s.name), ['x.*y', 'child', 'nums'])
+})
+
+test('long whitespace and escaped quotes preserve completion context', () => {
+  const spaces = ' '.repeat(32768)
+  assert.equal(suggestions(spaces + 'x', [], true).prefix, 'x')
+  assert.equal(suggestions('a:boolean' + spaces + '= ', []).options.length, 2)
+  for (const delimiter of ['"', "'", '`']) {
+    const open = 'a = ' + delimiter + ('\\' + delimiter).repeat(16384)
+    assert.equal(suggestions(open + 'foo:', []), undefined)
+    assert.equal(suggestions(open + delimiter + ', b:', []).options.length, types.size)
+  }
+})
