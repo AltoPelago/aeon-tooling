@@ -10,6 +10,7 @@ import { sampleFor } from '../playground/public/examples.js';
 import { jsonToAeon } from '../json-core/src/index.js';
 import { tomlToAeon } from '../toml-core/src/index.js';
 import { yamlToAeon } from '../yaml-core/src/index.js';
+const legacyTelex = { compile: { target: 'legacy' } };
 let core;
 try {core = await loadCompiler();} catch {}
 const convert = core ? createConverter(core) : null;
@@ -103,7 +104,7 @@ test('playground: local HTTP conversion, static assets and request boundaries', 
 test('playground: reserved materializer keys warn while preserving legal AEON and JSON', options, () => {
   const source = '{"$":3,"@":{"source":"aeon"}}';
   const imported = convert({from:'json', to:'aeon', source});
-  assert.deepEqual(core.compileToTelex(imported.output).compile.errors, []);
+  assert.deepEqual(core.compileToTelex(imported.output, legacyTelex).compile.errors, []);
   assert.deepEqual(imported.warnings.map(w => w.key), ['$', '@']);
   assert.deepEqual(imported.warnings.map(w => w.paths[0]), ['$.["$"]', '$.["@"]']);
   assert.ok(imported.warnings.every(w => w.code === 'JSON_MATERIALIZER_RESERVED_KEY' && /valid AEON/.test(w.message)));
@@ -237,12 +238,12 @@ test('playground: authored backticks preserve CDATA, while prose is not a CDATA 
 test('playground: authored tags do not select the XML rendering profile', options, () => {
   const source = '<xml(<element\\item\\>)>';
   const result = convert({from:'aeon', to:'aeon', source}).output;
-  assert.deepEqual(core.compileToTelex(result).records, core.compileToTelex(source).records);
+  assert.deepEqual(core.compileToTelex(result, legacyTelex).records, core.compileToTelex(source, legacyTelex).records);
   assert.throws(() => convert({from:'aeon', to:'xml', source}), /cannot preserve AEON identity/);
   for (const value of ['"two words"', '"16"']) {
     const annotated = `<xml:custom[${value}](<element>)>`;
     const output = convert({from:'aeon', to:'aeon', source:annotated}).output;
-    assert.deepEqual(core.compileToTelex(output).records, core.compileToTelex(annotated).records);
+    assert.deepEqual(core.compileToTelex(output, legacyTelex).records, core.compileToTelex(annotated, legacyTelex).records);
   }
 });
 
@@ -252,10 +253,10 @@ test('playground: intrinsic tags and path annotations survive AEON re-rendering'
     + '@{} = ' + tags + ' "Title", <section>, <section>)>\n'
     + 'items = [<section>, @{} = ' + tags + ' "List title", <section>]\n'
     + 'owner@{<part(@{} = ' + tags + ' "Attribute node title")>} = true';
-  const input = core.compileToTelex(source);
+  const input = core.compileToTelex(source, legacyTelex);
   assert.deepEqual(input.compile.errors, []);
   const rendered = convert({from:'aeon', to:'aeon', source});
-  const replay = core.compileToTelex(rendered.output);
+  const replay = core.compileToTelex(rendered.output, legacyTelex);
   assert.deepEqual(replay.compile.errors, []);
   assert.deepEqual(replay.records, input.records);
   assert.deepEqual(rendered.annotations.map(({raw, target}) => [raw, target]),
@@ -286,11 +287,11 @@ test('playground: retains annotation paths on named fields in attribute nodes', 
   ];
   for (const [fields, path, count] of fixtures) {
     const source = 'owner@{<cat({' + fields + '})>} = true';
-    const parsed = core.compileToTelex(source);
+    const parsed = core.compileToTelex(source, legacyTelex);
     assert.deepEqual(parsed.compile.errors, []);
     assert.deepEqual(parsed.compile.annotations.map(comment => comment.target.path), Array(count).fill(path));
     const output = convert({from:'aeon', to:'aeon', source}).output;
-    const replay = core.compileToTelex(output);
+    const replay = core.compileToTelex(output, legacyTelex);
     assert.deepEqual(replay.compile.errors, []);
     assert.deepEqual(replay.records, parsed.records);
     const sidecars = result => result.compile.annotations.map(({raw, target}) => [raw, target]);
@@ -301,12 +302,12 @@ test('playground: retains annotation paths on named fields in attribute nodes', 
     + ' "B" /@ yaml.tag("!' + lastTag + '") @/, c="C"})>} = true';
   const formatted = ['four', 'four' + '🍎'.repeat(256)].map(lastTag => {
     const source = interior(lastTag);
-    const input = core.compileToTelex(source);
+    const input = core.compileToTelex(source, legacyTelex);
     assert.deepEqual(input.compile.errors, []);
     assert.deepEqual(input.compile.annotations.map(comment => comment.target.path),
       ['$.owner.@.cat[0].a', ...Array(3).fill('$.owner.@.cat[0].b')]);
     const output = convert({from:'aeon', to:'aeon', source}).output;
-    const replay = core.compileToTelex(output);
+    const replay = core.compileToTelex(output, legacyTelex);
     assert.deepEqual(replay.compile.errors, []);
     assert.deepEqual(replay.records, input.records);
     assert.deepEqual(replay.compile.annotations.map(({raw,target}) => [raw,target]),
@@ -319,9 +320,9 @@ test('playground: retains annotation paths on named fields in attribute nodes', 
 test('playground: predefined and custom null reasons survive the node conversion', options, () => {
   const source = '<catalog(!none, !notSet, !notApplicable, !tombstone, !"notset", !"custom reason")>';
   const result = convert({from:'aeon', to:'aeon', source});
-  const replay = core.compileToTelex(result.output);
+  const replay = core.compileToTelex(result.output, legacyTelex);
   assert.deepEqual(replay.compile.errors, []);
-  assert.deepEqual(replay.records, core.compileToTelex(source).records);
+  assert.deepEqual(replay.records, core.compileToTelex(source, legacyTelex).records);
 });
 
 test('playground: lossless remains the default and unknown conversion modes fail', options, () => {

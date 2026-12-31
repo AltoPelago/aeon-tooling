@@ -89,7 +89,7 @@ test(
     assert.deepEqual(validated61.diagnostics, []);
     assert.equal(aes.canonicalizeTelex(telexFromXml61), telexFromXml61);
 
-    const telexFromAeon61 = core.compileToTelex(aeon61, {}).telex;
+    const telexFromAeon61 = core.compileToTelex(aeon61, { compile: { target: 'legacy' } }).telex;
     assert.equal(telexFromXml61, telexFromAeon61);
 
     // Section 6.3 example
@@ -102,14 +102,14 @@ test(
     const telexFromXml63 = xmlToTelex(xml63);
     const validated63 = aes.validateTelex(telexFromXml63);
     assert.deepEqual(validated63.diagnostics, []);
-    assert.equal(telexFromXml63, core.compileToTelex(aeon63, {}).telex);
+    assert.equal(telexFromXml63, core.compileToTelex(aeon63, { compile: { target: 'legacy' } }).telex);
 
     // Section 6.5 namespace example
     const xml65 = `<user:name xmlns:user="urn:people">Alice</user:name>`;
     const aeon65 = `<xml(<"user:name"@{"xmlns:user"="urn:people"}("Alice")>)>`;
     const telexFromXml65 = xmlToTelex(xml65);
     assert.deepEqual(aes.validateTelex(telexFromXml65).diagnostics, []);
-    assert.equal(telexFromXml65, core.compileToTelex(aeon65, {}).telex);
+    assert.equal(telexFromXml65, core.compileToTelex(aeon65, { compile: { target: 'legacy' } }).telex);
   },
 );
 
@@ -187,7 +187,7 @@ test('XML markup stays ordered and byte-compatible with the tagged-node provider
     + '<person source="publisher">\u007f\u0085</person><?task?><!-- & ready -->';
   const telex = xmlToTelex(source);
   const authored = xmlToAeon(source, {includeHeader: false, sortKeys: false});
-  const compiled = core.compileToTelex(authored);
+  const compiled = core.compileToTelex(authored, { compile: { target: 'legacy' } });
   assert.deepEqual(compiled.compile.errors, []);
   assert.equal(compiled.telex, telex);
   assert.deepEqual(aes.validateTelex(telex).diagnostics, []);
@@ -226,10 +226,10 @@ test(
 )>`;
 
     const fromXml61 = xmlToAeon(xml61, { sourceMetadata: false });
-    const expectedCanonical61 = canonical.canonicalize(aeon61);
+    const expectedCanonical61 = canonical.canonicalize(aeon61, { target: 'legacy' });
     assert.deepEqual(expectedCanonical61.errors, []);
     assert.equal(fromXml61, expectedCanonical61.text);
-    assert.equal(canonical.canonicalize(fromXml61).text, fromXml61);
+    assert.equal(canonical.canonicalize(fromXml61, { target: 'legacy' }).text, fromXml61);
 
     const xmlInv = readFileSync(resolve(here, '..', 'examples', 'inventory.xml'), 'utf8');
     const aeonInv = `<"?xml"@{version="1.0", encoding="UTF-8"}>
@@ -247,10 +247,10 @@ test(
 )>)>`;
 
     const fromXmlInv = xmlToAeon(xmlInv, { sourceMetadata: false });
-    const expectedCanonicalInv = canonical.canonicalize(aeonInv);
+    const expectedCanonicalInv = canonical.canonicalize(aeonInv, { target: 'legacy' });
     assert.deepEqual(expectedCanonicalInv.errors, []);
     assert.equal(fromXmlInv, expectedCanonicalInv.text);
-    assert.equal(canonical.canonicalize(fromXmlInv).text, fromXmlInv);
+    assert.equal(canonical.canonicalize(fromXmlInv, { target: 'legacy' }).text, fromXmlInv);
   },
 );
 

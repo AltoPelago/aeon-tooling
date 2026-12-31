@@ -81,7 +81,7 @@ class Parser {
     const record = [{ path: recordPath, kind: 'ListNode' }];
     for (const [i, field] of fields.entries()) {
       if (!field || field.startsWith('`')) this.fail('ALOG_FIELD', 'Missing or excluded field syntax');
-      const result = this.compileToTelex(`field = ${field}`, { maxInputBytes: this.limits.maxLineBytes + 8 });
+      const result = this.compileToTelex(`field = ${field}`, { compile: { target: 'legacy', maxInputBytes: this.limits.maxLineBytes + 8 } });
       const scalar = result.records[0];
       if (result.compile.errors.length || result.records.length !== 1 || scalar.path !== '$.field' || !SCALARS.has(scalar.kind) || scalar.datatype !== undefined) {
         this.fail('ALOG_FIELD', `Invalid scalar field ${i + 1}: ${result.compile.errors[0]?.message ?? 'containers, assignments and attributes are excluded'}`);

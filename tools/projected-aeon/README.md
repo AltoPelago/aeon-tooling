@@ -2,7 +2,9 @@
 
 Projected AEON is an optional JavaScript library and command-line tool for the
 draft v1 projection contract. The default projection delegates to Canonical
-AEON 0.21.0 and produces its exact bytes.
+AEON 0.21.0 and produces its exact bytes. Projection v1 explicitly selects the
+legacy grammar when using newer Core and Canonical builds. Its trimtick values
+remain strings and its source headers use the historical spelling.
 
 ## Run the CLI
 

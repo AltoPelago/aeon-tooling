@@ -44,7 +44,7 @@ test('CDATA datatype and exact string payload survive canonical AEON and portabl
     const aeon = xmlToAeon(source, {includeHeader:false});
     assert.match(aeon, /:cdata = /);
     assert.equal(aeon.includes('>`'),false);
-    const result = core.compileToTelex(aeon);
+    const result = core.compileToTelex(aeon, { compile: { target: 'legacy' } });
     assert.deepEqual(result.compile.errors, []);
     assert.equal(result.telex,xmlToTelex(source));
     assert.equal(result.records.at(-1).value,payload);
