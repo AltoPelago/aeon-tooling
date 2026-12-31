@@ -31,6 +31,13 @@ async function complete(context) {
   const line = context.state.doc.lineAt(context.pos)
   const before = line.text.slice(0, context.pos - line.from)
   if (/^\s*\/\//.test(before)) return null
+  // Local prose spans and reference paths must both match the current edit.
+  let references = []
+  if (local || /~>?[\w.-]*$/.test(before)) {
+    context.addEventListener('abort', () => {}, { onDocChange: true })
+    references = await pendingReferences.promise
+    if (context.aborted || view.state.doc !== context.state.doc) return null
+  }
   if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
   // A manual request on an existing key edits its type without replacing the value.
   const binding = line.text.match(/^(\s*[\w-]+)(:[\w<>]+)?\s*=/)
@@ -49,13 +56,6 @@ async function complete(context) {
         }
       }))
     }
-  }
-  // A typed reference may request completion before the debounced worker runs.
-  let references = []
-  if (/~>?[\w.-]*$/.test(before)) {
-    context.addEventListener('abort', () => {}, { onDocChange: true })
-    references = await pendingReferences.promise
-    if (context.aborted || view.state.doc !== context.state.doc) return null
   }
   const result = suggestions(before, references, context.explicit)
   return result ? { from: context.pos - result.prefix.length, options: result.options } : null
