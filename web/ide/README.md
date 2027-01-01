@@ -3,6 +3,46 @@
 Edit multiple UTF-8 AEON documents in separate tabs. Analysis runs in a browser worker.
 Document text stays in the browser. Choose the compiler when starting Vite.
 
+## Local workspace storage
+
+Studio uses the experimental Cassette TypeScript build when available. From
+the tooling repository root, prepare a sibling checkout before starting Vite.
+
+```sh
+npm ci --ignore-scripts --prefix ../cassette/implementations/typescript
+npm run build --prefix ../cassette/implementations/typescript
+npm run test:cassette --prefix web/ide
+```
+
+Set `CASSETTE_ROOT` to the path of another Cassette checkout if needed.
+Restart Vite after rebuilding Cassette. Both compiler modes use the same
+storage adapter. Without the sibling build, a standalone build still runs
+in **Session only** mode. An explicit invalid path fails the build.
+
+**Saved locally** means the open documents are committed to
+`aeon-studio/workspace.cassette` in the browser's origin-private file system.
+Hover over the status for the revision. Names, text (including invalid drafts),
+original text, tab order, active document, selections, folds and scroll offsets
+survive reloads. Undo history stays in memory. Studio saves after a short pause
+and periodically during continuous editing. Wait for the save before leaving.
+
+Use localhost or HTTPS. Storage belongs to this profile and origin, including
+the port. Clearing site data or browser eviction can remove it. **Session only**
+means local recovery is unavailable. Download important work separately.
+
+Open another browser tab at the same URL to share this workspace. Each tab
+keeps its own active editor while open. Workers acquire a Web Lock for each
+database operation and release the OPFS handle before notifying other tabs.
+A stale write reads the latest revision and combines independent changes.
+Conflicting versions of a document remain open separately under the original
+and a recovered name. Closing a document removes its draft across browser
+tabs. Concurrent edits survive a close.
+
+The versioned manifest tracks stable document IDs. Each ID addresses a Cassette
+record with a type, name, source, original text and editor-specific state.
+Only the AEON editor is enabled. An unsupported workspace opens in session-only
+mode without replacing stored data.
+
 ## Local header and prose syntax
 
 From the repository root, use Node.js 24 with a built AEON TypeScript checkout
@@ -97,7 +137,7 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 - Select a key in the outline to jump to it and see a writing hint. On narrow
   screens use the panel button at the top right.
 - Use **Open** or Ctrl/Cmd+O to read a local file. **Download** or Ctrl/Cmd+S
-  creates a copy of the active tab with LF line endings. There is no autosave. Keep the download
-  before closing the tab or leaving the page. The dot shows changes since
+  creates a copy of the active tab with LF line endings. Keep the download
+  before closing the document. The dot shows changes since
   opening the document. A download request leaves the discard warning active
   because the browser does not tell the editor whether you kept the file.

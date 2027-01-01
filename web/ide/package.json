@@ -8,7 +8,8 @@
     "test": "node --test",
     "dev:local": "vite --mode header-prose",
     "build:local": "vite build --mode header-prose",
-    "test:local": "node --test checks/header-prose.mjs"
+    "test:local": "node --test checks/header-prose.mjs",
+    "test:cassette": "node --test checks/cassette.mjs"
   },
   "dependencies": {
     "@altopelago/aeon-core": "0.21.0",
