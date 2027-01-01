@@ -1,10 +1,11 @@
+import { analyze } from './analysis.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { insertBracket } from '@codemirror/autocomplete'
 import { foldable, foldEffect, foldedRanges, unfoldEffect } from '@codemirror/language'
 import { aeonPairs, insertAttributes } from './indentation.js'
-import { editorSetup, setFolds } from './editor-setup.js'
+import { editorSetup, setFolds, setPairs, pairDecorations } from './editor-setup.js'
 import { afterKey, foldRanges } from './structure.js'
 
 test('@ inserts an editable brace pair after binding keys and node tags', () => {
@@ -58,4 +59,45 @@ test('nested folds survive reopening parents and stale ranges clear on edit', ()
   assert.equal(state.sliceDoc(), source)
   state = state.update({ changes: { from: 0, insert: ' ' } }).state
   assert.equal(foldable(state, 0, state.doc.line(1).to), null)
+})
+
+function highlighted(state) {
+  const positions = []
+  pairDecorations(state).between(0, state.doc.length, (from, to, mark) => {
+    assert.equal(to, from + 1)
+    assert.equal(mark.spec.class, 'cm-matchingBracket')
+    positions.push(from)
+  })
+  return positions
+}
+
+test('each side of either delimiter highlights the pair and edits invalidate it', () => {
+  for (const value of ['<scene>', '"a\\"🌍"', "'a'", '`a`', '|ready|', '||', '<>', '""', "''", '``', '[]', '{}', '()']) {
+    const doc = 'x = ' + value
+    const end = doc.length - 1
+    let state = EditorState.create({ doc, extensions: editorSetup })
+    state = state.update({ effects: setPairs.of(structuredClone(analyze(doc).pairs)) }).state
+    for (const anchor of [4, 5, end, end + 1]) {
+      state = state.update({ selection: { anchor } }).state
+      assert.deepEqual(highlighted(state), [4, end], value)
+    }
+    state = state.update({ selection: { anchor: 4, head: end + 1 } }).state
+    assert.deepEqual(highlighted(state), [])
+    state = state.update({ changes: { from: 4, to: end + 1, insert: 'text' }, selection: { anchor: 4 } }).state
+    assert.deepEqual(highlighted(state), [])
+  }
+})
+
+test('nested delimiters ignore escapes, comments, pointers and prose markers', () => {
+  const doc = '<scene(>`inside <x> |y|\n`, <child>, "a\\"b")> // <fake>\nref = ~>x'
+  const { pairs } = analyze(doc)
+  assert.equal(pairs.get(0), doc.indexOf('> //'))
+  assert.equal(pairs.get(doc.indexOf('<child')), doc.indexOf('>, "'))
+  assert.equal(pairs.get(doc.indexOf('`')), doc.lastIndexOf('`'))
+  for (const text of ['>`', '<x>', '|y|', '<fake>', '>x', '"b']) assert.ok(!pairs.has(doc.indexOf(text)), text)
+  const selector = 'x = $.<"a>b">'
+  const matches = analyze(selector).pairs
+  assert.equal(matches.get(6), selector.length - 1)
+  assert.equal(matches.get(7), selector.length - 2)
+  assert.equal(analyze('x:list<string> = []').pairs.get(6), 13)
 })

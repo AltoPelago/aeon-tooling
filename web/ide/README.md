@@ -122,6 +122,8 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   Pipes stay literal inside strings, prose and comments. Type the closing character
   to move past it, or use Backspace between an empty pair to remove both.
   With text selected, typing the opener wraps the selection.
+  Place the cursor on either side of a delimiter to highlight its partner,
+  including angle brackets, quotes, backticks and symbol pipes.
 
 - Press Enter inside `{}`, `[]` or `()` to open an indented line. Each level
   adds two spaces. Typing a closing delimiter on its own line aligns it with
@@ -141,6 +143,14 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   a matching example. For instance, `a:null` offers `= !`, then `!none`,
   `!notSet` and other null values. SANSA offers both `= $` and `= ?`.
   Press Escape to dismiss the menu and keep typing.
+- Custom types from earlier bindings appear after the built-in types. With
+  `a:name = "Bob"`, select `name` after `b:` to get the string template `= ""`.
+  When earlier uses disagree, the name stays available without a template.
+  These suggestions do not change compiler validation.
+- Add `:` after a key that already has a value to narrow the datatype menu.
+  For example, with `title:Label = "Welcome"` in the document, typing the colon
+  in `hello: = "hello"` offers `string` and `Label`. Studio uses literal kinds
+  from this document. Unknown values keep the full menu.
 - Type `ready:` to select a datatype or `ready:boolean = ` to see boolean values.
   Type `path:sansa = ` for root or contextual addresses, or `start:wtc = `
   for a named zone or local time. The menu includes the reserved datatypes

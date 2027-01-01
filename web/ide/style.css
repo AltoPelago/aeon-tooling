@@ -42,6 +42,8 @@ kbd { font-family: inherit; font-size: 11px; background: white; border: 1px soli
 #editor .cm-gutters { background: white; color: #8991a6; border: 0; padding-left: 10px; font-size: 13px }
 #editor .cm-selectionBackground { background: #d3daef }
 #editor .cm-focused .cm-selectionBackground { background: #abcaff }
+#editor .cm-focused .cm-matchingBracket { background: #328c8252 }
+#editor .cm-focused .cm-nonmatchingBracket { background: #bb555544 }
 /* CodeMirror draws selections underneath the active line. */
 #editor .cm-activeLine, #editor .cm-activeLineGutter { background: rgb(98 69 204 / 7%) }
 #editor .cm-activeLineGutter { color: var(--purple) }

@@ -2,7 +2,7 @@ import { persist } from './persistence.js'
 import { foldState } from '@codemirror/language'
 import { DocumentTabs } from './tabs.js'
 import { downloadName, renameFile } from './filename.js'
-import { editorSetup, setFolds } from './editor-setup.js'
+import { editorSetup, setFolds, setPairs } from './editor-setup.js'
 import { EditorView, Decoration, keymap } from '@codemirror/view'
 import { EditorState, StateField, StateEffect } from '@codemirror/state'
 import { autocompletion, startCompletion } from '@codemirror/autocomplete'
@@ -12,7 +12,7 @@ import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRigh
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
-import { hint, suggestions, referencePattern, datatypePattern } from './hints.js'
+import { hint, suggestions, typeOptions, referencePattern, datatypePattern } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
@@ -21,7 +21,7 @@ const refreshIcons = (root = document) => createIcons({ root, icons, attrs: { wi
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 let storage, restoring = false
 function save() { if (!restoring) storage?.changed() }
-let revision = 0, timer, symbols = [], pendingAnalysis
+let revision = 0, timer, symbols = [], pendingAnalysis, currentTypes
 const paint = StateEffect.define()
 const colors = StateField.define({
   create: () => Decoration.none,
@@ -40,19 +40,19 @@ async function complete(context) {
   // Prose, reference paths and assignment sites must match the current edit.
   const reference = referencePattern.test(before)
   let analysis = {}
-  if (local || reference || /[$?]/.test(before) || datatypePattern.test(before.trimEnd())) {
+  if (local || context.explicit || reference || /[$?]|:[\w<>]+\s*=/.test(before) || datatypePattern.test(before.trimEnd())) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
     analysis = await pendingAnalysis.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
   }
   if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
   // A manual request on an existing key edits its type without replacing the value.
-  const binding = line.text.match(/^(\s*[\w-]+)(:[\w<>]+)?\s*=/)
+  const binding = line.text.match(/^(\s*[\w-]+)(:[\w<>]*)?\s*=/)
   if (context.explicit && binding && before.length <= binding[1].length) {
     const from = line.from + binding[1].length
     return {
       from: context.pos,
-      options: suggestions('key:', []).options.map(option => ({
+      options: typeOptions(analysis, from, from).map(option => ({
         ...option,
         apply(view) {
           const insert = ':' + option.label
@@ -74,7 +74,7 @@ function updateCursor(state) {
   const line = state.doc.lineAt(pos)
   $('#position').textContent = 'Ln ' + line.number + ', Col ' + (pos - line.from + 1)
   const active = symbols.findLastIndex(s => s.from <= pos && pos <= s.to)
-  const [title, text, example] = hint(line.text, symbols[active])
+  const [title, text, example] = hint(line.text, symbols[active], currentTypes, line.from)
   $('#hint h3').textContent = title
   $('#hint p').textContent = text
   $('#hint pre').textContent = example
@@ -86,6 +86,7 @@ function updateCursor(state) {
 function check(state) {
   clearTimeout(timer)
   pendingAnalysis?.resolve({ references: [] })
+  currentTypes = undefined
   pendingAnalysis = Promise.withResolvers()
   revision++
   tabs.active.dirty.hidden = state.doc.eq(tabs.active.original)
@@ -228,12 +229,13 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges, assignmentSites, sansa, headers }) {
+function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, assignmentSites, valueTypes, sansa, headers }) {
   view.dispatch({ effects: [
-    ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
+    ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds), setPairs.of(pairs)
   ] })
   symbols = outline
-  pendingAnalysis.resolve({ references, ranges, assignmentSites, sansa, headers })
+  currentTypes = valueTypes
+  pendingAnalysis.resolve({ references, ranges, assignmentSites, valueTypes, sansa, headers })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

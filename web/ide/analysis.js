@@ -1,3 +1,4 @@
+import { valueTypes } from './value-types.js'
 import { parseAddress } from '@altopelago/sansa'
 import { tokenize } from '@altopelago/aeon-lexer'
 import { parse } from '@altopelago/aeon-parser'
@@ -5,7 +6,7 @@ import { resolvePaths, formatPath } from '@altopelago/aeon-aes'
 import { compile } from '@altopelago/aeon-core'
 import { highlightAeon } from '@altopelago/aeon-highlight'
 
-import { assignmentSites, foldRanges } from './structure.js'
+import { assignmentSites, structureRanges } from './structure.js'
 import { grammar, local } from './grammar.js'
 
 // Convert the highlighter's escaped spans to source offsets without injecting HTML.
@@ -216,7 +217,7 @@ export function analyze(source) {
     from: event.span.start.offset,
     to: event.span.end.offset
   }))
-  const { tokens } = tokenize(source, grammar)
+  const { tokens, errors: lexerErrors } = tokenize(source, grammar)
   const targets = new Map()
   for (const event of events) recordTarget(targets, event.value)
   const recover = errors.length && !exceedsLimit(errors) &&
@@ -224,9 +225,9 @@ export function analyze(source) {
   const references = recover ? recoverReferences(source, tokens, targets) ?? symbols : symbols
   const ranges = referenceRanges(source, tokens, targets)
   return {
-    symbols, references, ranges, assignmentSites: assignmentSites(tokens),
+    symbols, references, ranges, assignmentSites: assignmentSites(tokens), valueTypes: valueTypes(tokens),
     sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens) : undefined,
-    folds: foldRanges(source, tokens), marks: marks(source),
+    ...structureRanges(source, tokens, lexerErrors), marks: marks(source),
     diagnostics: [
       ...errors.map(error => diagnostic(error, 'error', source.length)),
       ...warnings.map(warning => diagnostic(warning, 'warning', source.length))

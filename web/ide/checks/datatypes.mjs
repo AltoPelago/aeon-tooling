@@ -28,6 +28,67 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     assert.deepEqual(labels('name:st').sort(), names)
   })
 
+  function choices(before, after) {
+    const analysis = structuredClone(analyze(before + after))
+    const result = suggestions(before.split('\n').at(-1), analysis, false, before.length, after.split('\n')[0])
+    return result.options.map(o => o.label)
+  }
+
+  test('known values narrow types and reuse only matching custom names in this document', () => {
+    const doc = 'a:Title = "one"\nb:Title = "two"\nc:Count = 2\n// d:Fake = "no"\n'
+    assert.deepEqual(choices('hello:', ' = "hello"'), ['string'])
+    assert.deepEqual(choices(doc + 'hello:', ' = "hello"'), ['string', 'Title'])
+    assert.deepEqual(choices(doc + 'hello:Ti', ' = "hello"'), ['string', 'Title'])
+    assert.deepEqual(choices('obj = { hello:', ' /*note*/ =\n "ok" }\na:Title = "two"'), ['string', 'Title'])
+    assert.deepEqual(choices('hello :', ' = "hello"'), ['string'])
+    assert.deepEqual(choices('hello:', ' = true'), ['boolean', 'bool'])
+    assert.deepEqual(choices('hello:', ' = on'), ['toggle'])
+    assert.deepEqual(choices('hello:', ' = ["hi"]'), ['list', 'list<string>'])
+    assert.deepEqual(choices('hello:', ' = [1, 2]'), ['list', 'list<number>'])
+    assert.deepEqual(choices('hello:', ' = [1, "two"]'), ['list'])
+    assert.deepEqual(choices('hello:', ' = '), choices('hello:', ''))
+    if (local) {
+      assert.deepEqual(choices(':profile = "core"\nhello:', ' = "hi"'), ['string'])
+      assert.deepEqual(choices(':mode = |strict|\n' + doc + 'hello:', ' = "hi"'), ['string'])
+    }
+  })
+
+  test('custom names follow built-ins and reuse consistent prior assignments', () => {
+    const doc = 'a:name = "Bob"\nother:name = "Ann"\nflag:visible = true\n'
+    const builtins = choices('b:', '')
+    assert.deepEqual(choices(doc + 'b:', ''), [...builtins, 'name', 'visible'])
+    assert.deepEqual(choices(doc + 'b:name', ''), ['= ""'])
+    assert.deepEqual(choices(doc + 'b:name = ', ''), choices('b:string = ', ''))
+    assert.deepEqual(choices(doc + 'b:visible', ''), ['= true', '= false'])
+    const index = structuredClone(analyze(doc + 'b:n'))
+    const result = suggestions('b:n', index, false, doc.length + 3)
+    const name = result.options.find(o => o.label === 'name')
+    assert.equal(name.apply, 'ame')
+    assert.equal(name.continueCompletion, true)
+    assert.equal(hint('b:name', null, index.valueTypes, doc.length)[2], 'value:name = "Aurora"')
+    assert.deepEqual(choices('b:', ''), builtins)
+    if (local) assert.deepEqual(choices(':mode = |strict|\n' + doc + 'b:', ''), builtins)
+  })
+
+  test('later uses cannot introduce names or change inferred assignments', () => {
+    const doc = 'a:name = "Bob"\n'
+    const later = '\nc:name = 1\nd:future = true'
+    assert.deepEqual(choices(doc + 'b:', later), [...choices('b:', ''), 'name'])
+    assert.deepEqual(choices(doc + 'b:name', later), ['= ""'])
+    const mixed = doc + 'c:name = 1\n'
+    assert.deepEqual(choices(mixed + 'b:', ''), [...choices('b:', ''), 'name'])
+    assert.ok(!choices(mixed + 'b:name', '').some(label => label.startsWith('=')))
+    assert.deepEqual(choices(doc + 'b:name', ' = "kept"'), ['string', 'name'])
+  })
+
+  test('the active catalog still offers each type for its own value', () => {
+    for (const { label, apply } of suggestions('', [], true).options) {
+      if (label === 'node') continue
+      const after = apply.slice(apply.indexOf(' = '))
+      assert.ok(choices('value:', after).includes(label), label)
+    }
+  })
+
   test('assignment suggestions insert the advertised value and leave it editable', () => {
     for (const { label: type } of suggestions('a:', []).options) {
       const doc = 'a:' + type

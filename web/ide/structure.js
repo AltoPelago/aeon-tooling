@@ -31,8 +31,12 @@ export function walkPairs(source, tokens, onPair) {
   return stack
 }
 
-export function foldRanges(source, tokens = tokenize(source, grammar).tokens) {
-  const folds = new Map()
+export function structureRanges(source, tokens, errors) {
+  const folds = new Map(), pairs = new Map()
+  function pair(left, right) {
+    pairs.set(left, right)
+    pairs.set(right, left)
+  }
   function add(line, from, to) {
     // When several containers start on one line, offer the outermost one.
     if (from < to && (!folds.has(line) || from < folds.get(line).from))
@@ -40,6 +44,7 @@ export function foldRanges(source, tokens = tokenize(source, grammar).tokens) {
   }
   walkPairs(source, tokens, (start, end) => {
     const open = tokens[start], close = tokens[end]
+    pair(open.span.start.offset, close.span.start.offset)
     const line = open.span.start.line
     if (line === close.span.start.line || open.type === 'LeftParen') return
     let from = open.span.end.offset
@@ -52,11 +57,44 @@ export function foldRanges(source, tokens = tokenize(source, grammar).tokens) {
   })
   for (const [i, token] of tokens.entries()) {
     const { start, end } = token.span
+    if (token.type === 'String' || token.type === 'SymbolicLiteral')
+      pair(start.offset, end.offset - 1)
+    if (token.type === 'SansaAddressLiteral') selectorPairs(source, start.offset, end.offset, pair)
     if (token.type === 'String' && start.line !== end.line &&
         tokens[i - 1]?.type === 'RightAngle' && source.slice(start.offset - 1, start.offset + 1) === '>`')
       add(start.line, start.offset + 1, end.offset - 1)
   }
-  return folds
+  // An auto-closed symbol has a pair before it has a valid name.
+  for (const error of errors) {
+    if (error.code !== 'INVALID_SYMBOLIC_LITERAL') continue
+    const { start, end } = error.span
+    if (source.slice(start.offset, end.offset) === '||') pair(start.offset, end.offset - 1)
+  }
+  return { folds, pairs }
+}
+
+// SANSA selectors and their quoted payloads share a single lexer token.
+function selectorPairs(source, from, to, pair) {
+  let quote, angle
+  for (let i = from; i < to; i++) {
+    if (quote !== undefined) {
+      if (source[i] === '\\') i++
+      else if (source[i] === '"') {
+        pair(quote, i)
+        quote = undefined
+      }
+    } else if (source[i] === '"') quote = i
+    else if (source[i] === '<') angle = i
+    else if (source[i] === '>' && angle !== undefined) {
+      pair(angle, i)
+      angle = undefined
+    }
+  }
+}
+
+export function foldRanges(source) {
+  const { tokens, errors } = tokenize(source, grammar)
+  return structureRanges(source, tokens, errors).folds
 }
 
 const keyTypes = new Set(['Identifier', 'String', 'True', 'False', 'Yes', 'No', 'On', 'Off'])
