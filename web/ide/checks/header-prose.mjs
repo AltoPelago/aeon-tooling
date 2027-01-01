@@ -1,6 +1,7 @@
 import { EditorState } from '@codemirror/state'
 import { insertCompletionText } from '@codemirror/autocomplete'
 import { checkSansa } from './sansa.mjs'
+import { checkNodes } from './nodes.mjs'
 import { checkDatatypes } from './datatypes.mjs'
 import { checkReferences } from './references.mjs'
 import { after, test } from 'node:test'
@@ -107,6 +108,7 @@ test('references recover after an empty result, including with a trailing newlin
 
 checkReferences(analyze, suggestions)
 checkSansa(analyze, suggestions)
+checkNodes(analyze, suggestions)
 checkDatatypes(analyze, suggestions, hint, true)
 
 test('multiline prose cannot trigger a reference menu even with an invalid outline', () => {
@@ -137,4 +139,22 @@ test('header completion replaces only the edited token across comments and lines
   assert.equal(accept(':ver', 'sion /* hi */ = ^1.0', 'version'), ':version /* hi */ = ^1.0')
   assert.equal(accept(':version', '\n= ^1.0', 'version'), ':version\n= ^1.0')
   assert.equal(accept(':version = ', '\n^1.0', '^1.0'), undefined)
+})
+
+test('header shorthand is limited to the initial header area', () => {
+  function choices(before, after = '') {
+    const result = suggestions(before.split('\n').at(-1), analyze(before + after), false, before.length, after)
+    return result?.options.map(o => o.label) ?? []
+  }
+  for (const prefix of ['', '// title\n', ':mode = |custom|\n', ':profile =\n  "core"\n',
+    ':profile\n = "core"\n', ':profile /* keep */\n = "core"\n']) {
+    assert.ok(choices(prefix + ':', '\nx = 1').includes('version'), prefix)
+  }
+  for (const prefix of ['x = 1\n', '<page>\n', ':mode = |custom|\nx = []\n',
+    ':aeon = { profile = "core" }\n', 'obj = {\n  ', 'x = >`\n  ', '/*\n  ']) {
+    assert.deepEqual(choices(prefix + ':'), [], prefix)
+  }
+  const before = 'items = [\n  :string'
+  const index = analyze(before + ']').valueTypes
+  assert.equal(hint('  :string', null, index, before.indexOf('  '))[0], 'string')
 })

@@ -1,5 +1,5 @@
 import { tokenize } from '@altopelago/aeon-lexer'
-import { grammar } from './grammar.js'
+import { grammar, local } from './grammar.js'
 
 export const openers = new Map([
   ['LeftBrace', 'RightBrace'],
@@ -14,9 +14,10 @@ export function isNode(tokens, index) {
 }
 
 // Keep type arguments balanced, but never let a prose opener close a node.
-export function walkPairs(source, tokens, onPair) {
+export function walkPairs(source, tokens, onPair, visit) {
   const stack = []
   for (const [i, token] of tokens.entries()) {
+    visit?.(i, stack.at(-1))
     if (token.type === 'LeftAngle' || openers.has(token.type)) {
       stack.push(i)
       continue
@@ -32,7 +33,47 @@ export function walkPairs(source, tokens, onPair) {
 }
 
 export function structureRanges(source, tokens, errors) {
-  const folds = new Map(), pairs = new Map()
+  const folds = new Map(), pairs = new Map(), nodeTags = new Map(), colons = new Map()
+  let header = local
+  function visit(i, parent) {
+    const token = tokens[i], previous = tokens[i - 1]
+    const newLine = !previous || previous.span.end.line < token.span.start.line
+    const boundary = !previous || previous.type === 'Comma' ||
+      (newLine && !['Equals', 'Colon', 'At'].includes(previous.type))
+    if (parent === undefined && header && boundary) {
+      if (token.type === 'Colon') {
+        colons.set(token.span.start.offset, 'header')
+        if (tokens[i + 1]?.value === 'aeon') header = false
+        return
+      }
+      // A header assignment can continue across a line break before '='.
+      if (keyTypes.has(token.type) || token.type === 'LeftAngle') header = false
+    }
+    // A node child is inside parentheses. An angle directly inside another
+    // angle belongs to a nested datatype, even with whitespace before '<'.
+    if (token.type === 'LeftAngle' && tokens[parent]?.type !== 'LeftAngle' &&
+        isNode(tokens, i) && tokens[i - 2]?.type !== 'Colon') {
+      const tag = tokens[i + 1]
+      if (!keyTypes.has(tag?.type) || source[tag.span.start.offset] === '`') return
+      const head = tokens[i + 2]?.type === 'StructuralIdentity' ? i + 2 : i + 1
+      const end = tokens[head].span.end, next = tokens[head + 1]
+      if (next.type === 'RightAngle') nodeTags.set(end.offset, { close: next.span.end.offset })
+      else if (next.type === 'LeftParen' || next.type === 'Colon')
+        nodeTags.set(end.offset, { attributesOnly: true })
+      else if (['EOF', 'Comma', 'RightBracket', 'RightParen', 'RightBrace'].includes(next.type) ||
+          (next.span.start.line > end.line && !['At', 'StructuralIdentity'].includes(next.type)))
+        nodeTags.set(end.offset, { close: null })
+    }
+    if (token.type !== 'Colon') return
+    const container = tokens[parent]?.type
+    const named = previous && !newLine && (keyTypes.has(previous.type) ||
+      previous.type === 'StructuralIdentity' || previous.type === 'RightBrace')
+    const anonymous = (container === 'LeftBracket' || container === 'LeftParen') &&
+      (boundary || parent === i - 1 || previous.type === 'StructuralIdentity' || previous.type === 'RightBrace')
+    if (container === 'LeftAngle' && isNode(tokens, parent))
+      colons.set(token.span.start.offset, 'node')
+    else if (anonymous || named) colons.set(token.span.start.offset, 'type')
+  }
   function pair(left, right) {
     pairs.set(left, right)
     pairs.set(right, left)
@@ -54,23 +95,25 @@ export function structureRanges(source, tokens, errors) {
       if (tag.span.end.line === line && tag !== close) from = tag.span.end.offset
     }
     add(line, from, close.span.start.offset)
-  })
+  }, visit)
   for (const [i, token] of tokens.entries()) {
     const { start, end } = token.span
-    if (token.type === 'String' || token.type === 'SymbolicLiteral')
+    if (token.type === 'String' || token.type === 'SymbolicLiteral' || token.type === 'StructuralIdentity')
       pair(start.offset, end.offset - 1)
     if (token.type === 'SansaAddressLiteral') selectorPairs(source, start.offset, end.offset, pair)
     if (token.type === 'String' && start.line !== end.line &&
         tokens[i - 1]?.type === 'RightAngle' && source.slice(start.offset - 1, start.offset + 1) === '>`')
       add(start.line, start.offset + 1, end.offset - 1)
   }
-  // An auto-closed symbol has a pair before it has a valid name.
+  // Auto-closed symbols and identities are empty until a name is typed.
   for (const error of errors) {
-    if (error.code !== 'INVALID_SYMBOLIC_LITERAL') continue
+    const empty = error.code === 'INVALID_SYMBOLIC_LITERAL' ? '||'
+      : error.code === 'INVALID_STRUCTURAL_IDENTITY' ? '\\\\' : null
+    if (!empty) continue
     const { start, end } = error.span
-    if (source.slice(start.offset, end.offset) === '||') pair(start.offset, end.offset - 1)
+    if (source.slice(start.offset, end.offset) === empty) pair(start.offset, end.offset - 1)
   }
-  return { folds, pairs }
+  return { folds, pairs, nodeTags, colons }
 }
 
 // SANSA selectors and their quoted payloads share a single lexer token.
@@ -102,10 +145,8 @@ const keyTypes = new Set(['Identifier', 'String', 'True', 'False', 'Yes', 'No', 
 // Datatype names accept the same bare words as keys. Walk only the
 // descriptor after this colon, stopping before another binding or value.
 export function annotationEnd(tokens, colon) {
-  const owner = tokens[colon - 1], first = tokens[colon + 1]
-  if (!owner || (!keyTypes.has(owner.type) && owner.type !== 'RightBrace') ||
-      owner.span.end.line !== tokens[colon].span.start.line ||
-      !keyTypes.has(first?.type) || first.type === 'String') return
+  const first = tokens[colon + 1]
+  if (!keyTypes.has(first?.type) || first.type === 'String') return
   let end = colon + 1
   for (const opener of ['LeftAngle', 'LeftBracket']) {
     if (tokens[end + 1]?.type !== opener) continue
@@ -121,17 +162,27 @@ export function annotationEnd(tokens, colon) {
   return end
 }
 
-export function afterKey(source) {
-  const { tokens } = tokenize(source, grammar)
+export function afterKey(source, allowIdentity = true) {
+  const { tokens: all, errors } = tokenize(source, { ...grammar, includeComments: true })
+  const last = all.at(-2)
+  if (last?.type === 'LineComment' && last.span.end.offset === source.length) return false
+  if (errors.some(e => e.span?.end.offset === source.length)) return false
+  const tokens = all.filter(t => t.type !== 'LineComment' && t.type !== 'BlockComment')
   const key = tokens.at(-2), previous = tokens.at(-3)
-  if (key?.span.end.offset !== source.length || !keyTypes.has(key.type)) return false
+  if (!key) return false
+  const parent = tokens[walkPairs(source, tokens).at(-1)]
+  if (key.type === 'StructuralIdentity') return allowIdentity
+  if (parent?.type === 'LeftBracket' || parent?.type === 'LeftParen') {
+    return key === parent || key.type === 'Comma' ||
+      (key.span.end.line < tokens.at(-1).span.start.line && key.type !== 'Equals')
+  }
+  if (key.span.end.offset !== source.length || !keyTypes.has(key.type)) return false
   if (previous?.type === 'LeftAngle') return isNode(tokens, tokens.length - 3)
   if (previous?.type === 'Colon') {
     // Shorthand headers start with a colon. A datatype follows a key.
     return !source.slice(source.lastIndexOf('\n', previous.span.start.offset) + 1, previous.span.start.offset).trim()
   }
   if (['Equals', 'Tilde', 'TildeArrow', 'Dot'].includes(previous?.type)) return false
-  const parent = tokens[walkPairs(source, tokens).at(-1)]
   if (parent && parent.type !== 'LeftBrace') return false
   return !previous || previous.span.end.line < key.span.start.line ||
     ['LeftBrace', 'Comma'].includes(previous.type)

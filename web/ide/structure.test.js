@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { insertBracket } from '@codemirror/autocomplete'
 import { foldable, foldEffect, foldedRanges, unfoldEffect } from '@codemirror/language'
-import { aeonPairs, insertAttributes } from './indentation.js'
+import { aeonPairs, insertAttributes, insertIdentity } from './indentation.js'
 import { editorSetup, setFolds, setPairs, pairDecorations } from './editor-setup.js'
 import { afterKey, foldRanges } from './structure.js'
 
@@ -100,4 +100,49 @@ test('nested delimiters ignore escapes, comments, pointers and prose markers', (
   assert.equal(matches.get(6), selector.length - 1)
   assert.equal(matches.get(7), selector.length - 2)
   assert.equal(analyze('x:list<string> = []').pairs.get(6), 13)
+})
+
+test('anonymous metadata pairs identities and attributes without altering string escapes', () => {
+  for (const prefix of ['title', '<tag', 'x = [', 'x = [1, ', 'x = (\n  ', '<page(\n  ']) {
+    const view = {
+      state: EditorState.create({ doc: prefix, selection: { anchor: prefix.length }, extensions: [editorSetup, aeonPairs] }),
+      dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+    }
+    const type = (handler, char) => {
+      const pos = view.state.selection.main.head
+      return handler(view, pos, pos, char)
+    }
+    assert.ok(type(insertIdentity, '\\'), prefix)
+    assert.equal(view.state.sliceDoc(), prefix + '\\\\')
+    view.dispatch(view.state.update(view.state.replaceSelection('A1')))
+    assert.ok(type(insertIdentity, '\\'))
+    assert.ok(type(insertAttributes, '@'))
+    assert.equal(view.state.sliceDoc(), prefix + '\\A1\\@{}')
+  }
+  for (const prefix of ['x = ["abc', 'x = [// comment', 'x = [/*', 'x = [:string', '<page("text"'])
+    assert.equal(afterKey(prefix), false, prefix)
+})
+
+test('completed comments preserve metadata positions and active comments stay literal', () => {
+  for (const doc of ['/* note */ title', 'obj = {/* note */ title', '< /* note */ tag',
+    'items = [/*ok*/ ', 'items = [1, /* note */ ', '<page(/* note */ ', 'items = [// note\n  ']) {
+    assert.ok(afterKey(doc), doc)
+    assert.ok(afterKey(doc, false), doc)
+  }
+  for (const doc of ['items = [// hi', 'items = [/* hi', 'items = ["text', 'items = [1 /* note */ '])
+    assert.equal(afterKey(doc), false, doc)
+})
+
+test('a node accepts identity and attributes before existing children', () => {
+  const view = {
+    state: EditorState.create({ doc: '<tag()>', selection: { anchor: 4 }, extensions: [editorSetup, aeonPairs] }),
+    dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+  }
+  assert.ok(insertIdentity(view, 4, 4, '\\'))
+  view.dispatch(view.state.update(view.state.replaceSelection('A')))
+  assert.ok(insertIdentity(view, 6, 6, '\\'))
+  assert.ok(insertAttributes(view, 7, 7, '@'))
+  assert.equal(view.state.sliceDoc(), '<tag\\A\\@{}()>')
+  assert.equal(view.state.selection.main.head, 9)
+  assert.deepEqual(analyze(view.state.sliceDoc()).diagnostics, [])
 })
