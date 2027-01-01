@@ -116,8 +116,10 @@ export function literalPipe(view, from, to, text) {
   const source = state.sliceDoc(0, from)
   const { tokens, errors } = tokenize(source, { ...grammar, includeComments: true })
   const last = tokens.at(-2)
-  const comment = last?.type === 'LineComment' && last.span.end.offset === from
-  if (!comment && !errors.some(e => e.span?.end.offset === from &&
+  // SANSA owns its quoted selector text, including incomplete quotes.
+  const literal = last?.span.end.offset === from &&
+    (last.type === 'LineComment' || last.type === 'SansaAddressLiteral')
+  if (!literal && !errors.some(e => e.span?.end.offset === from &&
     ['UNTERMINATED_STRING', 'UNTERMINATED_BLOCK_COMMENT'].includes(e.code))) return false
   view.dispatch(state.update(state.replaceSelection('|'), { userEvent: 'input.type' }))
   return true

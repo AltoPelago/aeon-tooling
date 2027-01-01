@@ -51,7 +51,8 @@ test('pipes wrap a selection and complete symbols without a duplicate closer', (
 })
 
 test('pipes stay literal in text and comments but pair in symbol values', () => {
-  for (const doc of ['title = "a ', 'body = `a ', '// note ', '/* note ']) {
+  for (const doc of ['title = "a ', 'body = `a ', '// note ', '/* note ',
+    'x = $.["a ', 'x = $.<"', 'x = $.("', 'x = ?.["']) {
     const view = { state: editor(doc), dispatch(tr) { this.state = tr.state } }
     assert.equal(literalPipe(view, doc.length, doc.length, '|'), true)
     assert.equal(view.state.sliceDoc(), doc + '|')
