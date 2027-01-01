@@ -1,3 +1,4 @@
+import { insertCompletionText, pickedCompletion } from '@codemirror/autocomplete'
 import { local } from './grammar.js'
 import { node, types } from './datatypes.js'
 
@@ -18,7 +19,7 @@ export function hint(line, symbol) {
     return ['Document header', 'Place header fields before the body. Use :aeon to group them or prefix individual fields with a colon.', ':' + headers[0][1]]
   if (/^\s*\/\//.test(line)) return ['Line comment', 'Use two slashes for a note that runs to the end of the line.', '// A short note']
   if (/=\s*~/.test(line)) return ['Reference', 'Use ~ to copy a value or ~> to point to it. Choose a path from an earlier binding.', 'copy = ~mission.name']
-  if (/<[\w-]+:node\b/.test(line)) return node
+  if (/^\s*<[\w-]+:node\b/.test(line)) return node
   const type = line.match(/^\s*[\w-]+:([\w<>]+)/)?.[1]
   if (types.has(type)) {
     const [description, example] = types.get(type)
@@ -54,11 +55,20 @@ export function suggestions(before, analysis, explicit, position) {
   const ref = before.match(referencePattern)
   if (ref) {
     const start = position - ref[0].length
-    if (!analysis.referenceStarts?.has(start)) return
+    const end = analysis.ranges?.get(position - ref[1].length)
+    if (end === undefined) return
+    // CodeMirror filters through the cursor. Only extend the range over
+    // the remaining path once the user accepts a suggestion.
+    const apply = end > position ? (view, option, from) => {
+      view.dispatch({
+        ...insertCompletionText(view.state, option.label, from, end),
+        annotations: pickedCompletion.of(option)
+      })
+    } : undefined
     return {
       prefix: ref[1],
       options: analysis.references.filter(s => !s.header && s.to <= start)
-        .map(s => ({ label: s.path, type: 'variable', detail: s.type }))
+        .map(s => ({ label: s.path, type: 'variable', detail: s.type, apply }))
     }
   }
   const tag = before.match(/<[\w-]+:([\w]*)$/)

@@ -39,10 +39,10 @@ async function complete(context) {
   if (/^\s*\/\//.test(before)) return null
   // Local prose spans and reference paths must both match the current edit.
   const reference = referencePattern.test(before)
-  let paths = {}
+  let analysis = {}
   if (local || reference) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
-    paths = await pendingReferences.promise
+    analysis = await pendingReferences.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
   }
   if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
@@ -64,13 +64,9 @@ async function complete(context) {
       }))
     }
   }
-  const result = suggestions(before, paths, context.explicit, context.pos)
+  const result = suggestions(before, analysis, context.explicit, context.pos)
   if (!result?.options.length) return null
-  const from = context.pos - result.prefix.length
-  // Completing halfway through an existing path replaces its remaining steps.
-  const suffix = reference
-    ? line.text.slice(context.pos - line.from).match(/^[\w.-]*/)[0] : ''
-  return { from, to: context.pos + suffix.length, options: result.options }
+  return { from: context.pos - result.prefix.length, options: result.options }
 }
 
 function updateCursor(state) {
@@ -232,12 +228,12 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], referenceStarts }) {
+function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
   ] })
   symbols = outline
-  pendingReferences.resolve({ references, referenceStarts })
+  pendingReferences.resolve({ references, ranges })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

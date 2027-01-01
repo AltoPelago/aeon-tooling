@@ -1,3 +1,4 @@
+import { EditorState } from '@codemirror/state'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -16,6 +17,28 @@ export function checkReferences(analyze, suggestions) {
         assert.equal(replacement, prefix)
         assert.deepEqual(options.map(o => o.label), ['top', 'obj.first'])
         for (const option of options) assert.deepEqual(analyze(before + option.label + after).diagnostics, [])
+      }
+    }
+  })
+
+  test('recovery keeps compiler key limits when a missing target hides the next key', () => {
+    const make = length => 'a = ~\n' + 'x'.repeat(length) + ' = { child = 1 }\ncopy = ~'
+    assert.ok(complete(make(256)).options.some(o => o.label.endsWith('.child')))
+    assert.ok(!complete(make(2048)).options.some(o => o.label.endsWith('.child')))
+  })
+
+  test('editing a path filters only the prefix and replaces the entire target', () => {
+    for (const op of ['~', '~>']) {
+      const before = 'root = { "first name" = 1 }\nitems = [1,2]\nnext = 3\ncopy = ' + op
+      for (const suffix of ['wrong', 'root.["first name"]', 'items[0]', '["quoted"]']) {
+        const after = suffix + ' // keep'
+        const result = complete(before, after)
+        assert.equal(result.prefix, '')
+        const choice = result.options.find(o => o.label === 'next')
+        const state = EditorState.create({ doc: before + after, selection: { anchor: before.length } })
+        const view = { state, dispatch(spec) { this.state = this.state.update(spec).state } }
+        choice.apply(view, choice, before.length, before.length)
+        assert.equal(view.state.doc.toString(), before + 'next // keep')
       }
     }
   })

@@ -32,28 +32,69 @@ function diagnostic(issue, severity, length) {
   return { from, to, severity, message, source: issue.code }
 }
 
-// The local compiler withholds events on errors. Supply missing path steps
-// only to the completion parser. Keep every original offset (including UTF-16
-// offsets after prose), and never consume a key from the next line as a target.
-function recoverReferences(tokens) {
-  const input = []
+// Use same-width placeholders so the original UTF-16 offsets still identify
+// earlier bindings, even when several references are incomplete.
+function recoverReferences(source, tokens) {
+  const parts = []
+  let from = 0
   for (const [i, token] of tokens.entries()) {
-    input.push(token)
     if (!['Tilde', 'TildeArrow', 'Dot'].includes(token.type)) continue
-    const end = token.span.end
+    const { start, end } = token.span
     const next = tokens[i + 1]
     if (next.span.start.line > end.line || ['EOF', 'Comma', 'RightBrace', 'RightBracket', 'RightParen'].includes(next.type)) {
-      input.push({ type: 'Identifier', value: 'pending', span: { start: end, end } })
+      parts.push(source.slice(from, start.offset), token.type === 'Dot' ? ' ' : '0'.padEnd(end.offset - start.offset))
+      from = end.offset
     }
   }
-  const { document } = parse(input, grammar)
-  if (!document) return []
+  const repaired = from ? parts.join('') + source.slice(from) : source
+  if (!local) {
+    // Published Core checks key and path limits between parsing and resolution.
+    // Never pass its recovered syntax tree straight to the path resolver.
+    if (!from) return null
+    const result = compile(repaired, { ...grammar, recovery: true, emitAnnotations: false })
+    return result.events.filter(e => e.sourcePlane === 'body' && !e.path.segments.some(s => s.type === 'index'))
+      .map(e => ({ path: e.normalizedPath.slice(2), to: e.span.end.offset, type: e.datatype || valueType(e.value) }))
+  }
+
+  // Header/prose Core withholds events on semantic errors. Its parser enforces
+  // the structural limits itself. Use its tree for suggestions only.
+  const input = from ? tokenize(repaired, grammar).tokens : tokens
+  const { document, errors } = parse(input, grammar)
+  if (!document || exceedsLimit(errors)) return []
   return resolvePaths(document, { indexedPaths: true }).bindings
     .filter(({ sourcePlane, path }) => sourcePlane === 'body' && !path.segments.some(s => s.type === 'index'))
     .map(({ binding, path, span }) => ({
       path: formatPath(path).slice(2), to: span.end.offset,
-      type: binding.datatype?.name || binding.value.type.replace(/Literal$|Node$/, '').toLowerCase()
+      type: binding.datatype?.name || valueType(binding.value)
     }))
+}
+
+function valueType(value) {
+  return value.type.replace(/Literal$|Node$/, '').toLowerCase()
+}
+
+function exceedsLimit(errors) {
+  return errors.some(e => e.code.endsWith('_EXCEEDED'))
+}
+
+// Track contiguous path tokens, including quoted members and numeric indices.
+// Stop before surrounding punctuation, comments or the next binding.
+function referenceRanges(tokens) {
+  const ends = new Map()
+  for (const [i, token] of tokens.entries()) {
+    if (token.type !== 'Tilde' && token.type !== 'TildeArrow') continue
+    let end = token.span.end.offset
+    for (let j = i + 1; tokens[j]?.span.start.offset === end; j++) {
+      const step = tokens[j]
+      if (step.type === 'LeftBracket' && ['String', 'Number'].includes(tokens[j + 1]?.type)
+          && tokens[j + 2]?.type === 'RightBracket') {
+        j += 2
+      } else if (!['Dot', 'Identifier', 'String', 'True', 'False', 'Yes', 'No', 'On', 'Off'].includes(step.type)) break
+      end = tokens[j].span.end.offset
+    }
+    ends.set(token.span.end.offset, end)
+  }
+  return ends
 }
 
 export function analyze(source) {
@@ -63,19 +104,16 @@ export function analyze(source) {
     header: event.sourcePlane === 'header',
     name: event.sourcePlane === 'header' ? ':' + event.key : event.key,
     depth: event.path.segments.length - (event.sourcePlane === 'header' ? 3 : 2),
-    type: event.datatype || event.value.type.replace(/Literal$|Node$/, '').toLowerCase(),
+    type: event.datatype || valueType(event.value),
     from: event.span.start.offset,
     to: event.span.end.offset
   }))
   const { tokens } = tokenize(source, grammar)
-  const referenceStarts = new Set()
-  for (const token of tokens) {
-    if (token.type === 'Tilde' || token.type === 'TildeArrow') referenceStarts.add(token.span.start.offset)
-  }
-  const recover = referenceStarts.size && errors.length && !errors.some(e => e.code.endsWith('_EXCEEDED'))
-  const references = recover ? recoverReferences(tokens) : symbols
+  const ranges = referenceRanges(tokens)
+  const recover = ranges.size && errors.length && !exceedsLimit(errors)
+  const references = recover ? recoverReferences(source, tokens) ?? symbols : symbols
   return {
-    symbols, references, referenceStarts, folds: foldRanges(source, tokens), marks: marks(source),
+    symbols, references, ranges, folds: foldRanges(source, tokens), marks: marks(source),
     diagnostics: [
       ...errors.map(error => diagnostic(error, 'error', source.length)),
       ...warnings.map(warning => diagnostic(warning, 'warning', source.length))

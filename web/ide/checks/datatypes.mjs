@@ -24,6 +24,12 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     assert.deepEqual(labels('name:st').sort(), names)
   })
 
+  test('a node example inside text or a comment preserves the binding hint', () => {
+    assert.equal(hint('title:string = "<scene:node>"')[0], 'string')
+    assert.equal(hint('title:string = "a" // <scene:node>')[0], 'string')
+    assert.equal(hint('  <scene:node>')[0], 'node')
+  })
+
   test('every datatype template, hint and suggested value compiles', () => {
     const templates = suggestions('', [], true).options
     const annotations = suggestions('value:', []).options
