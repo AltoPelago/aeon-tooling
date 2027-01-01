@@ -16,7 +16,13 @@ main { display: flex; position: relative }
 #workspace { min-width: 0; flex: 1; display: grid; grid-template-rows: auto minmax(0,1fr) auto }
 #toolbar { background: #f7f8fc; border-bottom: 1px solid var(--line); padding-right: 12px; height: 48px; color: #525971; font-size: 13px }
 .tab { height: 49px; border-top: 3px solid var(--purple); background: white; border-right: 1px solid var(--line); padding: 0 22px; min-width: 0; color: var(--purple) }
-#filename { color: #272c42; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550 }
+#rename { min-width: 0; width: 22ch; font: inherit; color: #272c42; padding: 5px; border: 1px solid var(--purple); border-radius: 4px }
+#filename[hidden] { display: none }
+#filename { min-width: 0; padding: 5px; gap: 6px; color: #272c42; font-weight: 550 }
+#filename span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#filename svg { flex: none; width: 14px; height: 14px; color: var(--purple); opacity: 0 }
+#filename:is(:hover, :focus-visible) svg { opacity: 1 }
+@media (hover: none) { #filename svg { opacity: 1 } }
 #dirty { font-size: 10px }
 kbd { font-family: inherit; font-size: 11px; background: white; border: 1px solid #dadde8; padding: 3px 5px; border-radius: 4px; white-space: nowrap }
 #editor { min-height: 0; overflow: hidden }
@@ -24,7 +30,10 @@ kbd { font-family: inherit; font-size: 11px; background: white; border: 1px soli
 #editor .cm-scroller { font-family: var(--mono); line-height: 1.7 }
 #editor .cm-content { padding: 16px 0 }
 #editor .cm-gutters { background: white; color: #8991a6; border: 0; padding-left: 10px; font-size: 13px }
-#editor .cm-activeLine, #editor .cm-activeLineGutter { background: #f4f2ff }
+#editor .cm-selectionBackground { background: #d3daef }
+#editor .cm-focused .cm-selectionBackground { background: #abcaff }
+/* CodeMirror draws selections underneath the active line. */
+#editor .cm-activeLine, #editor .cm-activeLineGutter { background: rgb(98 69 204 / 7%) }
 #editor .cm-activeLineGutter { color: var(--purple) }
 #editor .cm-line { padding: 0 14px }
 #editor .cm-tooltip { font-size: 13px; background: white; border: 1px solid var(--line); box-shadow: 0 6px 20px #17114418 }

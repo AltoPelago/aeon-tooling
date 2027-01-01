@@ -1,3 +1,4 @@
+import { downloadName, renameFile } from './filename.js'
 import { editorSetup, setFolds } from './editor-setup.js'
 import { EditorView, Decoration, keymap } from '@codemirror/view'
 import { EditorState, StateField, StateEffect } from '@codemirror/state'
@@ -5,14 +6,14 @@ import { autocompletion, startCompletion } from '@codemirror/autocomplete'
 import { aeonPairs, attributes, indentation } from './indentation.js'
 import { setDiagnostics, lintGutter } from '@codemirror/lint'
 import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
-  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert } from 'lucide'
+  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
 import { hint, suggestions } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
-  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert }
+  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil }
 const refreshIcons = () => createIcons({ icons, attrs: { width: 17, height: 17 } })
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 let revision = 0, timer, symbols = [], original, pendingReferences
@@ -92,7 +93,11 @@ const extensions = [
   editorSetup, colors, lintGutter(), aeonPairs, attributes, indentation,
   EditorView.contentAttributes.of({ 'aria-label': 'AEON source', spellcheck: 'false' }),
   autocompletion({ override: [complete] }),
-  keymap.of([{ key: 'Mod-s', run: download }, { key: 'Mod-o', run: openFile }]),
+  keymap.of([
+    { key: 'Mod-s', run: download },
+    { key: 'Mod-o', run: openFile },
+    { key: 'F2', run: startRename }
+  ]),
   EditorView.updateListener.of(update => {
     if (update.docChanged) check(update.state)
     if (update.docChanged || update.selectionSet) updateCursor(update.state)
@@ -100,12 +105,53 @@ const extensions = [
 ]
 const view = new EditorView({ parent: $('#editor') })
 
+const filename = $('#filename')
+const filenameLabel = $('#filename span')
+const rename = $('#rename')
+
+function showName(name) {
+  filenameLabel.textContent = name
+  filename.title = name + ' — Click or press F2 to rename'
+  document.title = name + ' · AEON Studio'
+  filename.hidden = false
+  rename.hidden = true
+}
+
+function startRename() {
+  rename.value = filenameLabel.textContent
+  filename.hidden = true
+  rename.hidden = false
+  rename.focus()
+  rename.setSelectionRange(0, rename.value.replace(/\.aeon$/i, '').length)
+  return true
+}
+
+function finishRename(cancel = false) {
+  if (rename.hidden) return
+  const previous = filenameLabel.textContent
+  showName(cancel ? previous : renameFile(rename.value, previous))
+}
+
+filename.onclick = startRename
+filename.onkeydown = event => {
+  if (event.key === 'F2') startRename()
+}
+rename.onblur = () => finishRename()
+rename.onkeydown = event => {
+  if (event.isComposing) return
+  const save = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's'
+  if (!save && event.key !== 'Enter' && event.key !== 'Escape') return
+  event.preventDefault()
+  finishRename(event.key === 'Escape')
+  view.focus()
+  if (save) download()
+}
+
 function load(name, doc, anchor = 0) {
   const state = EditorState.create({ doc, extensions, selection: { anchor } })
   original = state.doc
   symbols = []
-  $('#filename').textContent = name
-  document.title = name + ' · AEON Studio'
+  showName(name)
   $('#outline').replaceChildren()
   view.setState(state)
   updateCursor(state)
@@ -198,8 +244,8 @@ $('#file').onchange = async event => {
 function download() {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([view.state.doc.toString()], { type: 'text/plain;charset=utf-8' }))
-  const name = $('#filename').textContent
-  link.download = /\.aeon$/i.test(name) ? name : name + '.aeon'
+  finishRename()
+  link.download = downloadName(filenameLabel.textContent)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
   // A Blob link cannot report cancellation or successful persistence.
