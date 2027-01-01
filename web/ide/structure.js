@@ -61,6 +61,21 @@ export function foldRanges(source, tokens = tokenize(source, grammar).tokens) {
 
 const keyTypes = new Set(['Identifier', 'String', 'True', 'False', 'Yes', 'No', 'On', 'Off'])
 
+// Only offer assignments at real datatype tokens. A following equals can
+// be on the next line or separated by a comment, outside the cursor line.
+export function assignmentSites(tokens) {
+  const sites = new Set()
+  for (const [i, token] of tokens.entries()) {
+    if (token.type !== 'Colon' || tokens[i + 1]?.type !== 'Identifier') continue
+    const key = tokens[i - 1]?.type
+    if (!keyTypes.has(key) && key !== 'RightBrace') continue
+    let end = i + 1
+    if (tokens[end + 1]?.type === 'LeftAngle' && tokens[end + 3]?.type === 'RightAngle') end += 3
+    if (tokens[end + 1]?.type !== 'Equals') sites.add(tokens[end].span.end.offset)
+  }
+  return sites
+}
+
 export function afterKey(source) {
   const { tokens } = tokenize(source, grammar)
   const key = tokens.at(-2), previous = tokens.at(-3)

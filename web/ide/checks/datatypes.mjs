@@ -1,4 +1,8 @@
 import test from 'node:test'
+import { EditorState } from '@codemirror/state'
+import { insertBracket } from '@codemirror/autocomplete'
+import { editorSetup } from '../editor-setup.js'
+import { aeonPairs } from '../indentation.js'
 import assert from 'node:assert/strict'
 
 export function checkDatatypes(analyze, suggestions, hint, local) {
@@ -22,6 +26,85 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     assert.equal(suggestions('path:sansa = $', []).prefix, '$')
     assert.equal(suggestions('path:sansa = ?', []).prefix, '?')
     assert.deepEqual(labels('name:st').sort(), names)
+  })
+
+  test('assignment suggestions insert the advertised value and leave it editable', () => {
+    for (const { label: type } of suggestions('a:', []).options) {
+      const doc = 'a:' + type
+      const pos = doc.length
+      const result = suggestions(doc, analyze(doc), false, pos)
+      assert.equal(result.prefix, '', type)
+      const assignments = result.options.filter(o => o.label.startsWith('= '))
+      assert.ok(assignments.length, type)
+      for (const option of assignments) {
+        const view = {
+          state: EditorState.create({ doc, selection: { anchor: pos }, extensions: [editorSetup, aeonPairs] }),
+          dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+        }
+        option.apply(view, option, pos, pos)
+        const { state } = view
+        assert.equal(state.sliceDoc(), doc + ' ' + option.label, type)
+        const { from, to } = state.selection.main
+        if (option.continueCompletion) {
+          assert.equal(from, state.doc.length)
+          assert.equal(to, from)
+          const next = suggestions(state.sliceDoc(), [], false, from)
+          assert.equal(next.prefix, option.label.slice(2))
+          assert.ok(next.options.length)
+          for (const choice of next.options) {
+            assert.ok(choice.label.startsWith(next.prefix))
+            const completed = state.sliceDoc(0, from - next.prefix.length) + choice.label
+            assert.deepEqual(analyze(completed).diagnostics, [], completed)
+          }
+          continue
+        }
+        if (from === to) {
+          assert.equal(from, state.doc.length - 1, type)
+          const done = insertBracket(state, state.sliceDoc(from)).state
+          assert.equal(done.sliceDoc(), state.sliceDoc())
+          assert.equal(done.selection.main.head, done.doc.length)
+        } else {
+          assert.equal(state.sliceDoc(from, to), option.label.slice(2), type)
+        }
+        const source = type === 'symbol' ? state.sliceDoc().replace('||', '|ready|') : state.sliceDoc()
+        assert.deepEqual(analyze(source).diagnostics, [], source)
+      }
+    }
+  })
+
+  test('sigil assignments start the literal and offer matching continuations', () => {
+    for (const [names, sigils] of [
+      ['null', '!'], ['hex', '#'], ['sansa', '$?'], ['sep kadot', '^'],
+      ['encoding embed inline base64', '&'],
+      ['decimal radix radix2 radix6 radix8 radix12 radix16', '%']
+    ]) {
+      for (const type of names.split(' ')) {
+        const before = 'a:' + type
+        const { options } = suggestions(before, analyze(before), false, before.length)
+        assert.deepEqual(options.filter(o => o.continueCompletion && o.type === 'snippet').map(o => o.label),
+          [...sigils].map(s => '= ' + s), type)
+      }
+    }
+    assert.deepEqual(suggestions('a:null = !', []).options.map(o => o.label),
+      ['!none', '!notSet', '!notApplicable', '!tombstone', '!"postponed"'])
+  })
+
+  test('assignments respect type boundaries, whitespace and existing values', () => {
+    function options(before, after = '') {
+      return suggestions(before.split('\n').at(-1), analyze(before + after), false, before.length, after)?.options ?? []
+    }
+    assert.ok(options('a:st').find(o => o.label === 'string').continueCompletion)
+    assert.equal(options('a:string')[0].label, '= ""')
+    assert.equal(options('a:symbol ')[0].label, '= ||')
+    assert.equal(options('a@{}:string')[0].label, '= ""')
+    assert.equal(options('obj = { a:string', ' }')[0].label, '= ""')
+    assert.equal(options('a:int').find(o => o.label === 'int32').apply, '32')
+    for (const [before, after] of [['a:st', ''], ['a:string', ' = "kept"'], ['a:string', '\n= "kept"'],
+      ['a:string', ' // note\n= "kept"'], ['// a:string', ''], ['/*\na:string', '\n*/'], ['a = "a:string', '"'],
+      ['a:sansa = $.field:string', ''], ['<scene:node', '>'], ['a:symbol = |', '|']]) {
+      assert.ok(!options(before, after).some(o => o.label.startsWith('=')), before)
+    }
+    assert.deepEqual(options('a:symbol = |', '|'), [])
   })
 
   test('a node example inside text or a comment preserves the binding hint', () => {

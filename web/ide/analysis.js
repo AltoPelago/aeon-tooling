@@ -1,10 +1,11 @@
+import { parseAddress } from '@altopelago/sansa'
 import { tokenize } from '@altopelago/aeon-lexer'
 import { parse } from '@altopelago/aeon-parser'
 import { resolvePaths, formatPath } from '@altopelago/aeon-aes'
 import { compile } from '@altopelago/aeon-core'
 import { highlightAeon } from '@altopelago/aeon-highlight'
 
-import { foldRanges } from './structure.js'
+import { assignmentSites, foldRanges } from './structure.js'
 import { grammar, local } from './grammar.js'
 
 // Convert the highlighter's escaped spans to source offsets without injecting HTML.
@@ -118,6 +119,92 @@ function referenceRanges(source, tokens, targets) {
   return ranges
 }
 
+// Use the same spelling as AES paths even for explicitly quoted bare keys.
+function lookupPath(address) {
+  if (!address.includes('["')) return address
+  const result = parseAddress(address)
+  return result.ok ? result.address.canonical : address
+}
+
+// Index only the parent paths and exact addresses requested by SANSA
+// literals. Repeated addresses share their member arrays across the worker.
+function sansaSites(source, tokens, events, errors) {
+  const sites = new Map(), parents = new Map(), matches = new Map()
+  const literals = tokens.filter(t => t.type === 'SansaAddressLiteral')
+  if (!literals.length || exceedsLimit(errors)) return sites
+  const parts = []
+  let from = 0
+  for (const { value, span } of literals) {
+    const root = value.length === 1
+    const index = value.endsWith('[]')
+    const step = value.match(/\.([\w-]*)$/)
+    const site = { from: span.start.offset, root, index, prefix: step?.[1] }
+    sites.set(span.end.offset, site)
+    if (value[0] === '$') {
+      const parent = root ? '$' : step && lookupPath(value.slice(0, step.index))
+      if (parent) {
+        if (!parents.has(parent)) parents.set(parent, [])
+        site.members = parents.get(parent)
+      }
+      if (!root && !value.endsWith('.')) {
+        const address = lookupPath(index ? value.slice(0, -2) : value)
+        if (!matches.has(address)) matches.set(address, [])
+        matches.get(address).push(site)
+      }
+    }
+    // A trailing dot or empty index is an editing state. Recompile a
+    // same-width root placeholder solely for lookup, retaining diagnostics.
+    if (errors.length && (value.endsWith('.') || index)) {
+      parts.push(source.slice(from, span.start.offset), value[0].padEnd(value.length))
+      from = span.end.offset
+    }
+  }
+  if (from) {
+    const repaired = compile(parts.join('') + source.slice(from), { ...grammar, recovery: true, emitAnnotations: false })
+    if (exceedsLimit(repaired.errors)) return sites
+    events = repaired.events
+  }
+  for (const event of events) {
+    if (event.sourcePlane !== 'body') continue
+    const { path, value } = event
+    const object = value.type === 'ObjectNode'
+    const count = value.elements?.length
+    if (matches.size && (object || count !== undefined)) {
+      for (const site of matches.get(formatPath(path)) ?? []) {
+        site.object = object
+        site.count = count
+      }
+    }
+    const key = path.segments.at(-1)
+    if (!parents.size || key.type !== 'member') continue
+    const members = parents.get(formatPath({ segments: path.segments.slice(0, -1) }))
+    if (members) members.push({
+      name: formatPath({ segments: [key] }).slice(1),
+      type: event.datatype || valueType(value), container: object || count !== undefined,
+      from: value.span.start.offset
+    })
+  }
+  return sites
+}
+
+// Unlike a line suffix, the token stream sees assignments and values
+// separated from their header key by comments or newlines.
+function headerSites(tokens) {
+  const sites = new Map()
+  for (const [i, token] of tokens.entries()) {
+    if (token.type !== 'Colon' || tokens[i - 1]?.span.end.line === token.span.start.line) continue
+    const key = tokens[i + 1]
+    if (key?.type !== 'Identifier' || key.span.start.line !== token.span.start.line) continue
+    const assigned = tokens[i + 2]?.type === 'Equals'
+    const value = assigned && tokens[i + 3]
+    sites.set(token.span.start.offset, {
+      end: key.span.end.offset, assigned,
+      value: ['SymbolicLiteral', 'SeparatorLiteral'].includes(value?.type) ? value.span : undefined
+    })
+  }
+  return sites
+}
+
 export function analyze(source) {
   const { events, errors, warnings } = compile(source, { ...grammar, recovery: true, emitAnnotations: false })
   const symbols = events.filter(event => (local || event.sourcePlane === 'body') && !event.path.segments.some(segment => segment.type === 'index')).map(event => ({
@@ -137,7 +224,9 @@ export function analyze(source) {
   const references = recover ? recoverReferences(source, tokens, targets) ?? symbols : symbols
   const ranges = referenceRanges(source, tokens, targets)
   return {
-    symbols, references, ranges, folds: foldRanges(source, tokens), marks: marks(source),
+    symbols, references, ranges, assignmentSites: assignmentSites(tokens),
+    sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens) : undefined,
+    folds: foldRanges(source, tokens), marks: marks(source),
     diagnostics: [
       ...errors.map(error => diagnostic(error, 'error', source.length)),
       ...warnings.map(warning => diagnostic(warning, 'warning', source.length))

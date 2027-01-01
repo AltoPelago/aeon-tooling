@@ -107,12 +107,33 @@ export function insertAttributes(view, from, to, text) {
 
 export const attributes = EditorView.inputHandler.of(insertAttributes)
 
-export const aeonPairs = EditorState.languageData.of(() => [{
-  closeBrackets: {
-    brackets: ['{', '[', '(', '<', '"', "'", '`'],
-    before: ')]}:;>,='
-  }
-}])
+// The generic quote handler has no AEON syntax tree. Check only pipe
+// keystrokes so a literal pipe in prose, a string or a comment stays single.
+export function literalPipe(view, from, to, text) {
+  const { state } = view
+  if (text !== '|' || from !== to || state.readOnly || view.composing ||
+      state.selection.ranges.length !== 1 || state.selection.main.head !== from) return false
+  const source = state.sliceDoc(0, from)
+  const { tokens, errors } = tokenize(source, { ...grammar, includeComments: true })
+  const last = tokens.at(-2)
+  // SANSA owns its quoted selector text, including incomplete quotes.
+  const literal = last?.span.end.offset === from &&
+    (last.type === 'LineComment' || last.type === 'SansaAddressLiteral')
+  if (!literal && !errors.some(e => e.span?.end.offset === from &&
+    ['UNTERMINATED_STRING', 'UNTERMINATED_BLOCK_COMMENT'].includes(e.code))) return false
+  view.dispatch(state.update(state.replaceSelection('|'), { userEvent: 'input.type' }))
+  return true
+}
+
+export const aeonPairs = [
+  Prec.high(EditorView.inputHandler.of(literalPipe)),
+  EditorState.languageData.of(() => [{
+    closeBrackets: {
+      brackets: ['{', '[', '(', '<', '"', "'", '`', '|'],
+      before: ')]}:;>,=/'
+    }
+  }])
+]
 
 export const indentation = [
   Prec.high(keymap.of([{ key: 'Enter', run: enterPair }])),

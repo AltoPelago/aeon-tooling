@@ -12,7 +12,7 @@ import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRigh
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
-import { hint, suggestions, referencePattern } from './hints.js'
+import { hint, suggestions, referencePattern, datatypePattern } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
@@ -21,7 +21,7 @@ const refreshIcons = (root = document) => createIcons({ root, icons, attrs: { wi
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 let storage, restoring = false
 function save() { if (!restoring) storage?.changed() }
-let revision = 0, timer, symbols = [], pendingReferences
+let revision = 0, timer, symbols = [], pendingAnalysis
 const paint = StateEffect.define()
 const colors = StateField.define({
   create: () => Decoration.none,
@@ -37,12 +37,12 @@ async function complete(context) {
   const line = context.state.doc.lineAt(context.pos)
   const before = line.text.slice(0, context.pos - line.from)
   if (/^\s*\/\//.test(before)) return null
-  // Local prose spans and reference paths must both match the current edit.
+  // Prose, reference paths and assignment sites must match the current edit.
   const reference = referencePattern.test(before)
   let analysis = {}
-  if (local || reference) {
+  if (local || reference || /[$?]/.test(before) || datatypePattern.test(before.trimEnd())) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
-    analysis = await pendingReferences.promise
+    analysis = await pendingAnalysis.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
   }
   if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
@@ -64,7 +64,7 @@ async function complete(context) {
       }))
     }
   }
-  const result = suggestions(before, analysis, context.explicit, context.pos)
+  const result = suggestions(before, analysis, context.explicit, context.pos, line.text.slice(before.length))
   if (!result?.options.length) return null
   return { from: context.pos - result.prefix.length, options: result.options }
 }
@@ -85,8 +85,8 @@ function updateCursor(state) {
 
 function check(state) {
   clearTimeout(timer)
-  pendingReferences?.resolve({ references: [] })
-  pendingReferences = Promise.withResolvers()
+  pendingAnalysis?.resolve({ references: [] })
+  pendingAnalysis = Promise.withResolvers()
   revision++
   tabs.active.dirty.hidden = state.doc.eq(tabs.active.original)
   $('#status').textContent = 'Checking…'
@@ -99,7 +99,7 @@ function check(state) {
 const extensions = [
   editorSetup, colors, lintGutter(), aeonPairs, attributes, indentation,
   EditorView.contentAttributes.of({ 'aria-label': 'AEON source', spellcheck: 'false' }),
-  autocompletion({ override: [complete] }),
+  autocompletion({ override: [complete], activateOnCompletion: option => !!option.continueCompletion }),
   keymap.of([
     { key: 'Mod-s', run: download },
     { key: 'Mod-o', run: openFile },
@@ -228,12 +228,12 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges }) {
+function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges, assignmentSites, sansa, headers }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
   ] })
   symbols = outline
-  pendingReferences.resolve({ references, ranges })
+  pendingAnalysis.resolve({ references, ranges, assignmentSites, sansa, headers })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

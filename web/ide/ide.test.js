@@ -1,3 +1,4 @@
+import { checkSansa } from './checks/sansa.mjs'
 import { checkDatatypes } from './checks/datatypes.mjs'
 import { checkReferences } from './checks/references.mjs'
 import test from 'node:test'
@@ -66,6 +67,7 @@ test('long whitespace and escaped quotes preserve completion context', () => {
 })
 
 checkReferences(analyze, suggestions)
+checkSansa(analyze, suggestions)
 checkDatatypes(analyze, suggestions, hint, false)
 
 test('published path ranges include spaced steps but never consume embedded comments', () => {
