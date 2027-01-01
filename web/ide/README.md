@@ -1,6 +1,6 @@
 # AEON Studio
 
-Edit one UTF-8 AEON source document at a time. Analysis runs in a browser worker.
+Edit multiple UTF-8 AEON documents in separate tabs. Analysis runs in a browser worker.
 Document text stays in the browser. Choose the compiler when starting Vite.
 
 ## Local header and prose syntax
@@ -60,7 +60,10 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 
 ## Try it
 
-- Hover over the filename to see the pencil. Click the name or pencil, or press F2, to rename it.
+- **New** creates a blank tab. **Open** accepts one or more files. Click a tab
+  to return to its document, selection, undo history and folds. Close a tab
+  with its × button. Closing the last tab creates a blank document.
+- Hover over the active filename to see the pencil. Click the name or pencil, or press F2, to rename it.
   Enter or clicking away confirms the name. Escape cancels. Download uses
   the new name and adds `.aeon` if needed. The original file on disk stays
   unchanged.
@@ -92,9 +95,9 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 - Type `copy = ~` to complete a simple named path. Suggestions use recovered
   compiler events, so incomplete syntax can limit the outline and completions.
 - Select a key in the outline to jump to it and see a writing hint. On narrow
-  screens use the panel button next to **Suggest**.
+  screens use the panel button at the top right.
 - Use **Open** or Ctrl/Cmd+O to read a local file. **Download** or Ctrl/Cmd+S
-  creates a copy with LF line endings. There is no autosave. Keep the download
-  before leaving or replacing the document. The dot shows changes since
+  creates a copy of the active tab with LF line endings. There is no autosave. Keep the download
+  before closing the tab or leaving the page. The dot shows changes since
   opening the document. A download request leaves the discard warning active
   because the browser does not tell the editor whether you kept the file.
