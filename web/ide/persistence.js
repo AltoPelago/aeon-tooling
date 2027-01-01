@@ -2,7 +2,7 @@ import { changes, mergeWorkspace } from './workspace.js'
 
 // One request at a time. Acknowledgements advance only the snapshot actually
 // sent, so typing during a commit stays pending until the next one succeeds.
-export function persist({ capture, restore, status, worker, channel, editingName }) {
+export function persist({ capture, restore, status, worker, channel, editingName, createBlank }) {
   let base, revision, sent, timer, deadline, timeout
   let writing = false, pending = false, refresh = false, stopped = false, recovered = false
   const ready = Promise.withResolvers()
@@ -73,8 +73,8 @@ export function persist({ capture, restore, status, worker, channel, editingName
       revision = data.revision
       if (data.workspace) {
         const local = base && capture()
-        const next = local ? mergeWorkspace(base, local, data.workspace) : { workspace: data.workspace }
-        base = data.workspace
+        const next = local ? mergeWorkspace(base, local, data.workspace, createBlank) : { workspace: data.workspace }
+        base = next.baseline ?? data.workspace
         recovered ||= next.recovered
         if (!local || changes(local, next.workspace)) restore(next.workspace)
         // A peer refresh alone must not write back our cursor or steal focus.
@@ -103,5 +103,10 @@ export function persist({ capture, restore, status, worker, channel, editingName
   }
   const seed = capture()
   send(seed, { seed })
-  return { ready: ready.promise, changed, flush, sync, unsafe: () => stopped || pending || !!(sent && writing) }
+  function unsafe(sessionDirty = true) {
+    // A persisted draft can differ from the original file even when the user
+    // has just undone all edits. Protect the pending write in either direction.
+    return pending || !!(sent && writing) || (stopped && sessionDirty)
+  }
+  return { ready: ready.promise, changed, flush, sync, unsafe }
 }

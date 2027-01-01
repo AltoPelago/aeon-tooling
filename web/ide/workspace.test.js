@@ -89,3 +89,54 @@ test('queued writes survive stale revisions, typing during commit and storage fa
   assert.equal(label, 'Session only')
   assert.equal(current.documents[0].source, 'third')
 })
+
+test('opposite closes leave a new blank document, never a discarded draft', () => {
+  const a = draft(), b = draft()
+  const blank = { ...draft(), source: '' }
+  const result = mergeWorkspace(workspace(a, b), workspace(b), workspace(a), () => blank)
+  assert.deepEqual(result.workspace, workspace(blank))
+  const patch = changes(workspace(a), result.workspace)
+  assert.deepEqual(patch.removed, [a.id])
+  assert.deepEqual(patch.writes, [blank])
+})
+
+test('a stale retry for B leaves the saved selection and folds of A alone', async () => {
+  const a = draft(), b = draft()
+  let current = workspace(a, b)
+  const requests = []
+  const worker = { postMessage: data => requests.push(data), terminate() {} }
+  const client = persist({
+    worker, capture: () => current, restore: next => { current = next },
+    status() {}, editingName: () => false
+  })
+  worker.onmessage({ data: { revision: 'db/1', committed: true } })
+  await client.ready
+  current = workspace(a, { ...b, source: 'new' })
+  client.changed()
+  client.flush()
+  worker.onmessage({ data: { revision: 'db/2', workspace: workspace({ ...a, editor: 'peer' }, b) } })
+  const retry = requests.at(-1)
+  worker.onmessage({ data: { revision: 'db/3', committed: true } })
+  assert.deepEqual(retry.patch.writes, [current.documents[1]])
+  current = workspace({ ...a, editor: 'ours' }, current.documents[1])
+  client.changed()
+  client.flush()
+  const cursor = requests.at(-1)
+  worker.onmessage({ data: { revision: 'db/4', committed: true } })
+  assert.deepEqual(cursor.patch.writes, [{ id: a.id, editor: 'ours' }])
+})
+
+test('leaving while an undo to the original source is being saved still needs a warning', async () => {
+  const doc = draft()
+  let current = workspace(doc)
+  const worker = { postMessage() {}, terminate() {} }
+  const client = persist({ worker, capture: () => current, status() {} })
+  worker.onmessage({ data: { revision: 'db/1', committed: true } })
+  await client.ready
+  current = workspace({ ...doc, source: doc.original })
+  client.changed()
+  client.flush()
+  assert.equal(client.unsafe(false), true)
+  worker.onmessage({ data: { revision: 'db/2', committed: true } })
+  assert.equal(client.unsafe(false), false)
+})

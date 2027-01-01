@@ -32,6 +32,14 @@ export class DocumentTabs {
     return tab
   }
 
+  blankRecord() {
+    const state = EditorState.create({ extensions: this.extensions })
+    return {
+      id: documentId(), name: 'untitled.aeon', type: 'aeon', source: '', original: '',
+      editor: JSON.stringify({ selection: state.selection.toJSON(), folds: [] })
+    }
+  }
+
   capture() {
     const documents = this.items.map(tab => {
       const state = tab === this.active ? this.view.state : tab.state

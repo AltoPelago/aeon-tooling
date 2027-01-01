@@ -306,7 +306,8 @@ function download() {
 }
 window.addEventListener('beforeunload', event => {
   storage?.flush()
-  if ((!storage || storage.unsafe()) && tabs.items.some(tab => tabs.changed(tab))) {
+  const dirty = tabs.items.some(tab => tabs.changed(tab))
+  if (storage ? storage.unsafe(dirty) : dirty) {
     event.preventDefault()
     event.returnValue = true
   }
@@ -353,6 +354,7 @@ async function startStorage() {
     storage = persist({
       capture: () => tabs.capture(), restore, status: storageStatus,
       editingName: () => !tabs.active.rename.hidden,
+      createBlank: () => tabs.blankRecord(),
       worker: new Worker(new URL('./persistence.worker.js', import.meta.url), { type: 'module' }),
       channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('aeon-studio-workspace') : null
     })

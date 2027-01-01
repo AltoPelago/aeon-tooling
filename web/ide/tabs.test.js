@@ -90,3 +90,12 @@ test('reload restores open drafts, loaded baselines, selections, scroll and fold
   assert.throws(() => fresh.restore({ documents: [{ type: 'future-editor' }] }))
   assert.equal(fresh.items.length, 2)
 })
+
+test('a replacement after simultaneous closes opens as a clean empty tab', () => {
+  const tabs = workspace()
+  const blank = tabs.blankRecord()
+  tabs.select(tabs.restore({ version: 1, active: blank.id, documents: [blank] }))
+  assert.equal(tabs.active.name, 'untitled.aeon')
+  assert.equal(tabs.view.state.doc.length, 0)
+  assert.ok(!tabs.changed(tabs.active))
+})

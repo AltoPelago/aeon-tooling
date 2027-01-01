@@ -42,16 +42,21 @@ export function changes(base, next) {
 
 // Three-way merge on a stale revision. A close wins over a cursor move,
 // but cannot discard a concurrent edit. Divergent edits become separate drafts.
-export function mergeWorkspace(base, local, remote) {
+export function mergeWorkspace(base, local, remote, createBlank) {
   const before = index(base)
   const here = index(local)
   const documents = []
+  const baseline = []
   let active = local.active
   let recovered = false
   for (const theirs of remote.documents) {
     const ours = here.get(theirs.id)
     const old = before.get(theirs.id)
     here.delete(theirs.id)
+    // An unchanged editor in this window is not a write to the peer's cursor.
+    // Diff later moves against the local position, even after a peer refresh.
+    baseline.push(old && ours && ours.editor === old.editor && sameContent(old, theirs)
+      ? { ...theirs, editor: old.editor } : theirs)
     if (sameContent(ours, old)) {
       documents.push(sameContent(ours, theirs) ? ours : theirs)
     } else if (sameContent(theirs, old) || sameContent(ours, theirs)) {
@@ -74,7 +79,7 @@ export function mergeWorkspace(base, local, remote) {
     }
   }
   // Two windows may each close the other's last remaining tab.
-  if (!documents.length) documents.push(remote.documents[0])
+  if (!documents.length) documents.push(createBlank())
   if (!documents.some(doc => doc.id === active)) active = documents[0].id
-  return { workspace: { version: 1, active, documents }, recovered }
+  return { workspace: { version: 1, active, documents }, baseline: { ...remote, documents: baseline }, recovered }
 }
