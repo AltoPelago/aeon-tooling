@@ -82,6 +82,8 @@ pre { background: #eeeff8; border-radius: 6px; padding: 12px; font: 13px/1.5 var
 #results .error svg { color: #cd334a }
 footer { background: #f6f7fb; border-top: 1px solid var(--line); color: #535e74; padding: 7px 20px; font-size: 12px; gap: 22px }
 #status { color: #186858 }
+#storage { white-space: nowrap }
+#storage.warning { color: #9f4706; font-weight: 600 }
 @media(max-width: 800px) {
   aside { display: none; position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; box-shadow: -8px 0 24px #20253b10 }
   .toggle aside { display: flex }
@@ -97,9 +99,10 @@ footer { background: #f6f7fb; border-top: 1px solid var(--line); color: #535e74;
 #editor .cm-foldGutter .cm-gutterElement span { display: inline-block; width: 16px; color: #7664bd; text-align: center; cursor: pointer }
 #editor .cm-foldGutter .cm-gutterElement span:hover, #editor .cm-foldPlaceholder { background: #ece9ff; color: #5637be; border: 0; border-radius: 4px }
 
-@media(max-width: 560px) {
+@media(max-width: 700px) {
   footer { display: grid; grid-template-columns: minmax(0,1fr) auto; padding-block: 4px }
   #grammar { grid-area: 2 / 1; color: #525971 }
+  #storage { grid-area: 3 / 1 / 4 / -1; font-size: 11px }
   #suggest { grid-area: 1 / 2 }
   #position { grid-area: 2 / 2; text-align: right; white-space: nowrap }
   #status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

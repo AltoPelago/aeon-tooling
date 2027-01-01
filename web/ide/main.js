@@ -1,3 +1,5 @@
+import { persist } from './persistence.js'
+import { foldState } from '@codemirror/language'
 import { DocumentTabs } from './tabs.js'
 import { downloadName, renameFile } from './filename.js'
 import { editorSetup, setFolds } from './editor-setup.js'
@@ -17,6 +19,8 @@ const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X }
 const refreshIcons = (root = document) => createIcons({ root, icons, attrs: { width: 17, height: 17 } })
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+let storage, restoring = false
+function save() { if (!restoring) storage?.changed() }
 let revision = 0, timer, symbols = [], pendingReferences
 const paint = StateEffect.define()
 const colors = StateField.define({
@@ -102,6 +106,8 @@ const extensions = [
   EditorView.updateListener.of(update => {
     if (update.docChanged) check(update.state)
     if (update.docChanged || update.selectionSet) updateCursor(update.state)
+    if (update.docChanged || update.selectionSet ||
+        update.startState.field(foldState) !== update.state.field(foldState)) save()
   })
 ]
 const view = new EditorView({ parent: $('#editor') })
@@ -132,6 +138,7 @@ function finishRename(tab, cancel = false) {
   if (tab.rename.hidden) return
   if (!cancel) tab.name = renameFile(tab.rename.value, tab.name)
   showName(tab)
+  save()
 }
 
 function mount(tab) {
@@ -155,19 +162,22 @@ function mount(tab) {
   rename.onblur = () => finishRename(tab)
   rename.onkeydown = event => {
     if (event.isComposing) return
-    const save = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's'
-    if (!save && event.key !== 'Enter' && event.key !== 'Escape') return
+    const shortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's'
+    if (!shortcut && event.key !== 'Enter' && event.key !== 'Escape') return
     event.preventDefault()
     finishRename(tab, event.key === 'Escape')
     view.focus()
-    if (save) download()
+    if (shortcut) download()
   }
   close.onclick = () => {
-    if (tabs.changed(tab) && !confirm('Discard changes to ' + tab.name + '? Make sure you have kept a downloaded copy.')) return
+    if (tabs.changed(tab) && !confirm('Close ' + tab.name + ' and discard its draft across tabs? Keep a downloaded copy first.')) return
     const next = tabs.close(tab)
     element.remove()
     if (next !== tabs.active) activate(next)
-    else view.focus()
+    else {
+      view.focus()
+      save()
+    }
   }
   filename.setAttribute('aria-pressed', 'false')
   showName(tab)
@@ -191,7 +201,8 @@ function activate(tab) {
   $('#outline').replaceChildren()
   updateCursor(view.state)
   check(view.state)
-  view.focus()
+  if (!restoring) view.focus()
+  save()
 }
 
 function load(...args) {
@@ -274,6 +285,7 @@ $('#file').onchange = async event => {
     try {
       const tab = tabs.add(file.name, await file.text())
       mount(tab)
+      save()
       last = tab
     } catch (error) {
       alert('Could not open ' + file.name + '. ' + error.message)
@@ -293,7 +305,9 @@ function download() {
   return true
 }
 window.addEventListener('beforeunload', event => {
-  if (tabs.items.some(tab => tabs.changed(tab))) {
+  storage?.flush()
+  const dirty = tabs.items.some(tab => tabs.changed(tab))
+  if (storage ? storage.unsafe(dirty) : dirty) {
     event.preventDefault()
     event.returnValue = true
   }
@@ -307,8 +321,63 @@ $('#collapse').onclick = () => {
   $('#results').hidden = !$('#results').hidden
   $('#collapse').setAttribute('aria-expanded', String(!$('#results').hidden))
 }
+
+function restore(workspace) {
+  restoring = true
+  try {
+    const target = tabs.restore(workspace)
+    const toolbar = $('#toolbar')
+    toolbar.replaceChildren()
+    for (const tab of tabs.items) {
+      if (!tab.element) mount(tab)
+      else toolbar.append(tab.element)
+      showName(tab)
+      tab.dirty.hidden = !tabs.changed(tab)
+    }
+    if (target !== tabs.active) activate(target)
+    else target.element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  } finally {
+    restoring = false
+  }
+}
+
+function storageStatus(label, details) {
+  const indicator = $('#storage')
+  if (indicator.textContent !== label) indicator.textContent = label
+  indicator.title = details
+  indicator.classList.toggle('warning', label === 'Session only' || label === 'Conflict preserved')
+}
+
+async function startStorage() {
+  document.body.inert = true
+  try {
+    storage = persist({
+      capture: () => tabs.capture(), restore, status: storageStatus,
+      editingName: () => !tabs.active.rename.hidden,
+      createBlank: () => tabs.blankRecord(),
+      worker: new Worker(new URL('./persistence.worker.js', import.meta.url), { type: 'module' }),
+      channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('aeon-studio-workspace') : null
+    })
+    await storage.ready
+    window.addEventListener('focus', storage.sync)
+    view.scrollDOM.addEventListener('scrollend', () => {
+      if (view.hasFocus && !document.hidden) save()
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) storage.flush()
+      else storage.sync()
+    })
+  } catch (error) {
+    storageStatus('Session only', error.message)
+  } finally {
+    document.body.inert = false
+    view.focus()
+  }
+}
+
 refreshIcons()
 if (local) {
   $('#grammar').textContent = 'Local · header-prose'
   load('mission.aeon', documentExample, documentExample.indexOf('brief'))
 } else load('mission.aeon', example, example.indexOf('name'))
+startStorage()

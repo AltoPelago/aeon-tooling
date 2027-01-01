@@ -4,11 +4,17 @@ import { existsSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 export default defineConfig(async ({ mode }) => {
-  if (mode !== 'header-prose') return {}
+  const cassette = resolve(process.env.CASSETTE_ROOT || fileURLToPath(new URL('../../../cassette/', import.meta.url)))
+  const dist = join(cassette, 'implementations/typescript/dist/src')
+  const core = join(dist, 'core.js')
+  if (!existsSync(core) && process.env.CASSETTE_ROOT) throw Error('Build the TypeScript packages in CASSETTE_ROOT first.')
+  const alias = { '@altopelago/cassette/core': existsSync(core) ? core : fileURLToPath(new URL('./cassette-unavailable.js', import.meta.url)) }
+  const allow = [process.cwd()]
+  if (existsSync(core)) allow.push(dist)
+  const config = { resolve: { alias }, server: { fs: { allow } } }
+  if (mode !== 'header-prose') return config
   const root = resolve(process.env.AEON_ROOT || fileURLToPath(new URL('../../../aeon/', import.meta.url)))
   const packages = join(root, 'implementations/typescript/packages')
-  const alias = {}
-  const allow = [process.cwd()]
   for (const name of ['core', 'highlight', 'lexer', 'parser', 'aes', 'annotation-stream']) {
     const dist = join(packages, name, 'dist')
     const entry = join(dist, 'index.js')
@@ -23,9 +29,8 @@ export default defineConfig(async ({ mode }) => {
     throw new Error('Rebuild AEON_ROOT with a compiler that supports header-prose.')
   }
   return {
-    resolve: { alias },
+    ...config,
     cacheDir: "node_modules/.vite-header-prose",
-    server: { fs: { allow } },
     optimizeDeps: { exclude: Object.keys(alias) }
   }
 })
