@@ -22,9 +22,13 @@ function index(workspace) {
   return new Map(workspace.documents.map(doc => [doc.id, doc]))
 }
 
-function sameContent(a, b) {
-  return a === b || !!(a && b && a.type === b.type && a.name === b.name &&
+function sameBuffer(a, b) {
+  return a === b || !!(a && b && a.type === b.type &&
     a.source === b.source && a.original === b.original)
+}
+
+function sameContent(a, b) {
+  return sameBuffer(a, b) && a?.name === b?.name
 }
 
 export function changes(base, next) {
@@ -33,8 +37,12 @@ export function changes(base, next) {
   for (const doc of next.documents) {
     const old = before.get(doc.id)
     before.delete(doc.id)
-    if (!sameContent(old, doc)) writes.push(doc)
-    else if (old.editor !== doc.editor) writes.push({ id: doc.id, editor: doc.editor })
+    if (!sameBuffer(old, doc)) writes.push(doc)
+    else if (old.name !== doc.name) {
+      const rename = { id: doc.id, name: doc.name }
+      if (old.editor !== doc.editor) rename.editor = doc.editor
+      writes.push(rename)
+    } else if (old.editor !== doc.editor) writes.push({ id: doc.id, editor: doc.editor })
   }
   if (!writes.length && !before.size && base.active === next.active) return null
   return { writes, removed: [...before.keys()], active: next.active, ids: next.documents.map(doc => doc.id) }
@@ -55,10 +63,10 @@ export function mergeWorkspace(base, local, remote, createBlank) {
     here.delete(theirs.id)
     // An unchanged editor in this window is not a write to the peer's cursor.
     // Diff later moves against the local position, even after a peer refresh.
-    baseline.push(old && ours && ours.editor === old.editor && sameContent(old, theirs)
+    baseline.push(old && ours && ours.editor === old.editor && sameBuffer(old, theirs)
       ? { ...theirs, editor: old.editor } : theirs)
     if (sameContent(ours, old)) {
-      documents.push(sameContent(ours, theirs) ? ours : theirs)
+      documents.push(sameBuffer(ours, theirs) ? { ...theirs, editor: ours.editor } : theirs)
     } else if (sameContent(theirs, old) || sameContent(ours, theirs)) {
       if (ours) documents.push(ours)
     } else {

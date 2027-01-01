@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { exchange } from '../cassette-store.js'
-import { documentId, changes } from '../workspace.js'
+import { documentId, changes, mergeWorkspace } from '../workspace.js'
 
 const root = process.env.CASSETTE_ROOT || '../../../cassette'
 const { CassetteCoreDb } = await import(pathToFileURL(resolve(root, 'implementations/typescript/dist/src/core.js')))
@@ -92,4 +92,26 @@ test('reject duplicate manifest IDs before reading any draft', () => {
     }
   }
   assert.throws(() => exchange(db, {}), /Invalid workspace manifest/)
+})
+
+test('a rename in either window preserves unrelated cursor changes', () => {
+  const db = CassetteCoreDb.openMemory()
+  const a = { id: documentId(), name: 'a', type: 'aeon', source: 'abc', original: '', editor: 'local' }
+  const wrap = doc => ({ version: 1, active: a.id, documents: [doc] })
+  const base = wrap(a)
+  const peer = { ...a, name: '\uFEFFpeer', editor: 'peer' }
+  try {
+    const { revision } = exchange(db, { seed: wrap(peer) })
+    const { baseline, workspace } = mergeWorkspace(base, base, wrap(peer))
+    assert.equal(workspace.documents[0].editor, 'local')
+    assert.equal(changes(baseline, workspace), null)
+    const renamed = wrap({ ...workspace.documents[0], name: 'mine' })
+    const saved = exchange(db, { revision, patch: changes(baseline, renamed) })
+    assert.deepEqual(exchange(db, {}).workspace, wrap({ ...peer, name: 'mine' }))
+    const moved = wrap({ ...peer, name: '\uFEFFmine', editor: 'moved' })
+    exchange(db, { revision: saved.revision, patch: changes(renamed, moved) })
+    assert.deepEqual(exchange(db, {}).workspace, moved)
+  } finally {
+    db.close()
+  }
 })

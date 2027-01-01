@@ -50,9 +50,13 @@ export function exchange(db, { revision, patch, seed }) {
     }
   }
   if (patch) {
+    // The worker holds the workspace lock. Resolve partial renames against
+    // the durable record to preserve peer cursors and escaped filenames.
+    const writes = patch.writes.map(write => write.name && !write.type
+      ? { ...decode(db.read('$.' + write.id)), ...write } : write)
     db.transaction(tx => {
       for (const id of patch.removed) tx.delete('$.' + id)
-      for (const { id, ...record } of patch.writes) {
+      for (const { id, ...record } of writes) {
         if (record.type) tx.set('$.' + id, encode(record))
         else tx.set('$.' + id + '.editor', record.editor)
       }
