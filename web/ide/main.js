@@ -228,12 +228,12 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges, assignmentSites, sansa }) {
+function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges, assignmentSites, sansa, headers }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
   ] })
   symbols = outline
-  pendingAnalysis.resolve({ references, ranges, assignmentSites, sansa })
+  pendingAnalysis.resolve({ references, ranges, assignmentSites, sansa, headers })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

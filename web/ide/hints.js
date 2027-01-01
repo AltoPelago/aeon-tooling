@@ -85,6 +85,13 @@ function assignments(type, spaced) {
   return { prefix: '', options }
 }
 
+function replaceThrough(text, end) {
+  return (view, option, from) => view.dispatch({
+    ...insertCompletionText(view.state, text ?? option.label, from, end),
+    annotations: pickedCompletion.of(option)
+  })
+}
+
 export function suggestions(before, analysis, explicit, position, after = '') {
   // Avoid offering completions in a quoted value or after an inline comment.
   // Scan once. A failed quoted match must not retry every escaped delimiter.
@@ -100,34 +107,38 @@ export function suggestions(before, analysis, explicit, position, after = '') {
   if (quote) return
   const address = sansaSuggestions(analysis.sansa, position, after)
   if (address) return address
-  const header = local && before.match(/^\s*:([\w-]*)$/)
-  if (header) return {
-    prefix: header[1],
-    options: headers.map(([label, apply]) => ({
-      label, apply: /^\s*=/.test(after) ? label : apply,
-      detail: 'header', type: 'snippet', continueCompletion: label === 'mode'
-    }))
-  }
-  const versionValue = local && before.match(/^\s*:version\s*=\s*(\^?[\d.]*)$/)
-  if (versionValue && !after.trim()) return {
-    prefix: versionValue[1], options: [{ label: version, type: 'constant' }]
-  }
-  const mode = local && before.match(/^\s*:mode\s*=\s*(\|?\w*)$/)
-  if (mode) {
-    const prefix = mode[1]
-    // Replace a closing pipe inserted by the editor along with the prefix.
-    const paired = prefix.startsWith('|') && after.startsWith('|')
-    return {
-      prefix,
-      options: modes.map((label, i) => ({
-        label, type: 'constant', boost: modes.length - i,
-        apply: paired ? (view, option, from, to) => {
-          view.dispatch({
-            ...insertCompletionText(view.state, label, from, to + 1),
-            annotations: pickedCompletion.of(option)
-          })
-        } : label
-      }))
+  if (local && /^\s*:/.test(before)) {
+    const site = analysis.headers?.get(position - before.length + before.indexOf(':'))
+    const header = before.match(/^\s*:([\w-]*)$/)
+    if (header) {
+      const assigned = site?.assigned || /^\s*=/.test(after)
+      return {
+        prefix: header[1],
+        options: headers.map(([label, template]) => {
+          const text = assigned ? label : template
+          return {
+            label, detail: 'header', type: 'snippet',
+            apply: site?.end > position ? replaceThrough(text, site.end) : text,
+            continueCompletion: !assigned && label === 'mode'
+          }
+        })
+      }
+    }
+    const versionValue = before.match(/^\s*:version\s*=\s*(\^?[\d.]*)$/)
+    const mode = before.match(/^\s*:mode\s*=\s*(\|?\w*)$/)
+    if (versionValue || mode) {
+      if (site?.value?.start.offset > position) return
+      const prefix = (versionValue || mode)[1]
+      const closing = prefix.startsWith('|') && after.startsWith('|')
+      const end = site?.value?.end.offset ?? (closing ? position + 1 : position)
+      const values = mode ? modes : [version]
+      return {
+        prefix,
+        options: values.map((label, i) => ({
+          label, type: 'constant', boost: values.length - i,
+          apply: end > position ? replaceThrough(label, end) : label
+        }))
+      }
     }
   }
   if (/=\s*>$/.test(before)) return {
@@ -140,12 +151,7 @@ export function suggestions(before, analysis, explicit, position, after = '') {
     if (end === undefined) return
     // CodeMirror filters through the cursor. Only extend the range over
     // the remaining path once the user accepts a suggestion.
-    const apply = end > position ? (view, option, from) => {
-      view.dispatch({
-        ...insertCompletionText(view.state, option.label, from, end),
-        annotations: pickedCompletion.of(option)
-      })
-    } : undefined
+    const apply = end > position ? replaceThrough(null, end) : undefined
     return {
       prefix: ref[1],
       options: analysis.references.filter(s => !s.header && s.to <= start)

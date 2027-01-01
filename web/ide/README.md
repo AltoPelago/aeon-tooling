@@ -118,7 +118,8 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   Cmd+Option+] on macOS). Ctrl+Alt+[ and Ctrl+Alt+] fold and unfold all.
 
 - Type an opening brace, bracket, parenthesis, angle bracket, single quote,
-  double quote, backtick or symbol pipe (`|`) to insert its partner. Type the closing character
+  double quote, backtick or symbol pipe (`|`) to insert its partner.
+  Pipes stay literal inside strings, prose and comments. Type the closing character
   to move past it, or use Backspace between an empty pair to remove both.
   With text selected, typing the opener wraps the selection.
 

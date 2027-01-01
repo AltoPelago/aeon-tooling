@@ -28,6 +28,24 @@ export function checkSansa(analyze, suggestions) {
     return view.state
   }
 
+  test('quoted SANSA keys resolve the same children and indices as bare keys', () => {
+    const doc = 'a = { list = [1, 2] }\np = $.["a"].'
+    assert.ok(labels(doc).includes('list'))
+    assert.ok(labels(doc + 'list').includes('[]'))
+    assert.deepEqual(labels(doc + 'list[', ']'), ['0', '1'])
+  })
+
+  test('SANSA pairs can be inserted immediately before comments', () => {
+    for (const [before, after, label] of [
+      ['a = [1, 2]\np = $.a', '//note', '[]'],
+      ['p = $.', '/*note*/', '[""]']
+    ]) {
+      const state = accept(before, after, label)
+      assert.equal(state.sliceDoc(), before + label + after)
+      assert.equal(state.selection.main.head, before.length + label.length / 2)
+    }
+  })
+
   test('SANSA prioritizes the document root and inserts editable selectors after a dot', () => {
     for (const line of ['path:sansa', 'path:sansa = ']) {
       const { options } = complete(line)

@@ -1,3 +1,5 @@
+import { EditorState } from '@codemirror/state'
+import { insertCompletionText } from '@codemirror/autocomplete'
 import { checkSansa } from './sansa.mjs'
 import { checkDatatypes } from './datatypes.mjs'
 import { checkReferences } from './references.mjs'
@@ -112,4 +114,27 @@ test('multiline prose cannot trigger a reference menu even with an invalid outli
   const result = analyze(before + '\n`\ncopy = ~')
   assert.ok(result.diagnostics.length)
   assert.equal(suggestions('  example = ~>', result, false, before.length), undefined)
+})
+
+test('header completion replaces only the edited token across comments and lines', () => {
+  function accept(before, after, label) {
+    const doc = before + after
+    const result = suggestions(before, analyze(doc), true, before.length, after.split('\n')[0])
+    if (!result) return
+    const option = result.options.find(o => o.label === label)
+    const view = {
+      state: EditorState.create({ doc }),
+      dispatch(spec) { this.state = this.state.update(spec).state }
+    }
+    const from = before.length - result.prefix.length
+    if (typeof option.apply === 'function') option.apply(view, option, from, before.length)
+    else view.dispatch(insertCompletionText(view.state, option.apply ?? label, from, before.length))
+    return view.state.sliceDoc()
+  }
+  assert.equal(accept(':mode = |st', 'rict|', '|strict|'), ':mode = |strict|')
+  assert.equal(accept(':mode = ', '|strict|', '|custom|'), ':mode = |custom|')
+  assert.equal(accept(':mode = |', '|', '|strict|'), ':mode = |strict|')
+  assert.equal(accept(':ver', 'sion /* hi */ = ^1.0', 'version'), ':version /* hi */ = ^1.0')
+  assert.equal(accept(':version', '\n= ^1.0', 'version'), ':version\n= ^1.0')
+  assert.equal(accept(':version = ', '\n^1.0', '^1.0'), undefined)
 })
