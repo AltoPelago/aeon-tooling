@@ -60,6 +60,11 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 
 ## Try it
 
+- Hover over the filename to see the pencil. Click the name or pencil, or press F2, to rename it.
+  Enter or clicking away confirms the name. Escape cancels. Download uses
+  the new name and adds `.aeon` if needed. The original file on disk stays
+  unchanged.
+
 - Type `@` immediately after a key or node name to insert `@{}` with the
   cursor inside. For example, type `title@` and then `role="heading"`.
 - Click the gutter arrow beside a multiline object, list, node or prose
