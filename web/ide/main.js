@@ -12,7 +12,7 @@ import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRigh
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
-import { hint, suggestions } from './hints.js'
+import { hint, suggestions, referencePattern } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
@@ -38,10 +38,11 @@ async function complete(context) {
   const before = line.text.slice(0, context.pos - line.from)
   if (/^\s*\/\//.test(before)) return null
   // Local prose spans and reference paths must both match the current edit.
-  let references = []
-  if (local || /~>?[\w.-]*$/.test(before)) {
+  const reference = referencePattern.test(before)
+  let analysis = {}
+  if (local || reference) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
-    references = await pendingReferences.promise
+    analysis = await pendingReferences.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
   }
   if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
@@ -63,8 +64,9 @@ async function complete(context) {
       }))
     }
   }
-  const result = suggestions(before, references, context.explicit)
-  return result ? { from: context.pos - result.prefix.length, options: result.options } : null
+  const result = suggestions(before, analysis, context.explicit, context.pos)
+  if (!result?.options.length) return null
+  return { from: context.pos - result.prefix.length, options: result.options }
 }
 
 function updateCursor(state) {
@@ -83,7 +85,7 @@ function updateCursor(state) {
 
 function check(state) {
   clearTimeout(timer)
-  pendingReferences?.resolve([])
+  pendingReferences?.resolve({ references: [] })
   pendingReferences = Promise.withResolvers()
   revision++
   tabs.active.dirty.hidden = state.doc.eq(tabs.active.original)
@@ -226,12 +228,12 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), symbols: outline, references: paths = [] }) {
+function render({ diagnostics, marks, folds = new Map(), symbols: outline, references = [], ranges }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds)
   ] })
   symbols = outline
-  pendingReferences.resolve(paths)
+  pendingReferences.resolve({ references, ranges })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

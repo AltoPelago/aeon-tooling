@@ -75,9 +75,8 @@ brief:prose = >`
 ```
 
 The compiler withholds events on errors, so the outline clears until the
-document is valid. For an unfinished reference at the end of a document,
-completion can still use bindings from a valid prefix. The full document
-always supplies diagnostics.
+document is valid. Reference suggestions can still use earlier bindings while
+you type. The full document always supplies diagnostics.
 
 Run `npm run test:local --prefix web/ide` and `npm run build:local --prefix web/ide`
 to verify the local integration and build a standalone site in `web/ide/dist`.
@@ -131,9 +130,13 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 - Replace the sample crew count with `"four"`. Click the resulting problem to
   jump to the failing binding. Change it back to `4` to clear the diagnostic.
 - Type `ready:` to select a datatype or `ready:boolean = ` to see boolean values.
+  Type `path:sansa = ` for root or contextual addresses, or `start:wtc = `
+  for a named zone or local time. The menu includes the reserved datatypes
+  and aliases for the active compiler. Use `<scene:` for the node annotation.
   Use **Suggest** or Ctrl+Space on a blank line for binding templates.
-- Type `copy = ~` to complete a simple named path. Suggestions use recovered
-  compiler events, so incomplete syntax can limit the outline and completions.
+- Type `copy = ~` or `link = ~>` to see paths from earlier bindings, including
+  nested fields. Type `mission.` to narrow the list, then press Enter to
+  accept a path.
 - Select a key in the outline to jump to it and see a writing hint. On narrow
   screens use the panel button at the top right.
 - Use **Open** or Ctrl/Cmd+O to read a local file. **Download** or Ctrl/Cmd+S

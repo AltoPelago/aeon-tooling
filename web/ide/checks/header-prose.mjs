@@ -1,3 +1,5 @@
+import { checkDatatypes } from './datatypes.mjs'
+import { checkReferences } from './references.mjs'
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
@@ -23,7 +25,9 @@ test('expanded header and multiline prose appear in the outline and hints', () =
   assert.equal(hint('  Map the lunar surface.', brief)[0], 'Prose')
   const strings = marks.filter(m => m[2] === 'tok-string').map(([a,b]) => documentExample.slice(a,b))
   assert.ok(strings.includes('  Map the lunar surface.'))
-  assert.ok(!suggestions('x = ~', symbols).options.some(o => o.label.includes('profile')))
+  const source = documentExample + 'x = ~'
+  const { options } = suggestions('x = ~', analyze(source), false, source.length)
+  assert.ok(!options.some(o => o.label.includes('profile')))
 })
 
 test('header placement, strict mode and prose diagnostics use the new grammar', () => {
@@ -51,10 +55,11 @@ test('header and prose completions produce compilable documents', () => {
 })
 
 test('partial reference suggestions never mask a compiler failure', () => {
-  const result = analyze(':profile = "core"\nx = 1\ny = ~')
+  const source = ':profile = "core"\nx = 1\ny = ~'
+  const result = analyze(source)
   assert.ok(result.diagnostics.length)
   assert.deepEqual(result.symbols, [])
-  assert.deepEqual(suggestions('y = ~', result.references).options.map(o => o.label), ['x'])
+  assert.deepEqual(suggestions('y = ~', result, false, source.length).options.map(o => o.label), ['x'])
 })
 
 test('references recover after an empty result, including with a trailing newline', () => {
@@ -65,4 +70,14 @@ test('references recover after an empty result, including with a trailing newlin
     assert.ok(result.references.some(s => s.path === 'x'))
   }
   assert.deepEqual(analyze('"x.*y" = {child = 1}').symbols.map(s => s.name), ['x.*y', 'child'])
+})
+
+checkReferences(analyze, suggestions)
+checkDatatypes(analyze, suggestions, hint, true)
+
+test('multiline prose cannot trigger a reference menu even with an invalid outline', () => {
+  const before = 'a = 1\nbrief = >`\n  example = ~>'
+  const result = analyze(before + '\n`\ncopy = ~')
+  assert.ok(result.diagnostics.length)
+  assert.equal(suggestions('  example = ~>', result, false, before.length), undefined)
 })

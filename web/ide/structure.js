@@ -31,8 +31,7 @@ export function walkPairs(source, tokens, onPair) {
   return stack
 }
 
-export function foldRanges(source) {
-  const { tokens } = tokenize(source, grammar)
+export function foldRanges(source, tokens = tokenize(source, grammar).tokens) {
   const folds = new Map()
   function add(line, from, to) {
     // When several containers start on one line, offer the outermost one.

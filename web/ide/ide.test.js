@@ -1,3 +1,5 @@
+import { checkDatatypes } from './checks/datatypes.mjs'
+import { checkReferences } from './checks/references.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { analyze, marks } from './analysis.js'
@@ -32,22 +34,13 @@ test('live analysis reports semantic errors at their source and clears after rep
 
 test('incomplete references retain earlier symbols for completion', () => {
   const source = 'a = { b = 1 }\nx = ~'
-  const { symbols, diagnostics } = analyze(source)
+  const { diagnostics } = analyze(source)
   assert.equal(diagnostics[0].from, source.length)
   assert.equal(diagnostics[0].to, source.length)
-  const result = suggestions('x = ~>a.', symbols)
+  const partial = source + '>a.'
+  const result = suggestions('x = ~>a.', analyze(partial), false, partial.length)
   assert.equal(result.prefix, 'a.')
   assert.deepEqual(result.options.map(o => o.label), ['a','a.b'])
-})
-
-test('every suggested binding and hint example compiles', () => {
-  for (const { label, apply } of suggestions('', [], true).options) {
-    assert.deepEqual(analyze(apply).diagnostics, [], label)
-    assert.equal(hint(apply)[0], label)
-    assert.deepEqual(analyze(hint(apply)[2]).diagnostics, [], label)
-  }
-  assert.equal(suggestions('name:st', []).options.length, types.size)
-  assert.deepEqual(suggestions('active:boolean = ', []).options.map(o => o.label), ['true','false'])
 })
 
 test('no suggestions inside line comments or quoted values', () => {
@@ -69,5 +62,22 @@ test('long whitespace and escaped quotes preserve completion context', () => {
     const open = 'a = ' + delimiter + ('\\' + delimiter).repeat(16384)
     assert.equal(suggestions(open + 'foo:', []), undefined)
     assert.equal(suggestions(open + delimiter + ', b:', []).options.length, types.size)
+  }
+})
+
+checkReferences(analyze, suggestions)
+checkDatatypes(analyze, suggestions, hint, false)
+
+test('published path ranges include spaced steps but never consume embedded comments', () => {
+  for (const operator of ['~', '~>']) {
+    const before = 'items = [1,2]\ngroup = { old = 1 }\ncopy = ' + operator
+    for (const target of ['items [1]', '\nitems[0]', 'group . old', 'group. ["old"]']) {
+      const result = analyze(before + target + ' // keep')
+      assert.deepEqual(result.diagnostics, [])
+      assert.equal(result.ranges.get(before.length), before.length + target.length)
+    }
+    const commented = analyze(before + 'items[ // keep\n0]')
+    assert.deepEqual(commented.diagnostics, [])
+    assert.equal(commented.ranges.has(before.length), false)
   }
 })
