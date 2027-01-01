@@ -190,10 +190,10 @@ function sansaSites(source, tokens, events, errors) {
 
 // Unlike a line suffix, the token stream sees assignments and values
 // separated from their header key by comments or newlines.
-function headerSites(tokens) {
+function headerSites(tokens, colons) {
   const sites = new Map()
   for (const [i, token] of tokens.entries()) {
-    if (token.type !== 'Colon' || tokens[i - 1]?.span.end.line === token.span.start.line) continue
+    if (colons.get(token.span.start.offset) !== 'header') continue
     const key = tokens[i + 1]
     if (key?.type !== 'Identifier' || key.span.start.line !== token.span.start.line) continue
     const assigned = tokens[i + 2]?.type === 'Equals'
@@ -224,10 +224,11 @@ export function analyze(source) {
     tokens.some(t => t.type === 'Tilde' || t.type === 'TildeArrow')
   const references = recover ? recoverReferences(source, tokens, targets) ?? symbols : symbols
   const ranges = referenceRanges(source, tokens, targets)
+  const { colons, ...structure } = structureRanges(source, tokens, lexerErrors)
   return {
-    symbols, references, ranges, valueTypes: valueTypes(source, tokens),
-    sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens) : undefined,
-    ...structureRanges(source, tokens, lexerErrors), marks: marks(source),
+    symbols, references, ranges, valueTypes: valueTypes(source, tokens, colons),
+    sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens, colons) : undefined,
+    ...structure, marks: marks(source),
     diagnostics: [
       ...errors.map(error => diagnostic(error, 'error', source.length)),
       ...warnings.map(warning => diagnostic(warning, 'warning', source.length))

@@ -40,7 +40,7 @@ async function complete(context) {
   // Prose, reference paths and assignment sites must match the current edit.
   const reference = referencePattern.test(before)
   let analysis = {}
-  if (local || context.explicit || reference || /[$?:]/.test(before)) {
+  if (local || context.explicit || reference || /[$?:<]/.test(before)) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
     analysis = await pendingAnalysis.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
@@ -229,13 +229,13 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, valueTypes, sansa, headers }) {
+function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, valueTypes, nodeTags, sansa, headers }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds), setPairs.of(pairs)
   ] })
   symbols = outline
   currentTypes = valueTypes
-  pendingAnalysis.resolve({ references, ranges, valueTypes, sansa, headers })
+  pendingAnalysis.resolve({ references, ranges, valueTypes, nodeTags, sansa, headers })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {

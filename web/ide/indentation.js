@@ -4,7 +4,7 @@ import { tokenize } from '@altopelago/aeon-lexer'
 import { grammar } from './grammar.js'
 import { indentService, indentUnit } from '@codemirror/language'
 import { EditorView, keymap } from '@codemirror/view'
-import { insertBracket } from '@codemirror/autocomplete'
+import { insertBracket, selectedCompletion } from '@codemirror/autocomplete'
 import { afterKey, isNode, openers, walkPairs } from './structure.js'
 
 export function tab(view) {
@@ -38,6 +38,7 @@ function enclosingPair(state, pos) {
 
 export function enterPair(view) {
   const { state } = view
+  if (selectedCompletion(state)?.nodeAction) return false
   const { head, empty } = state.selection.main
   if (state.readOnly || !empty || state.selection.ranges.length !== 1) return false
   const line = state.doc.lineAt(head)
@@ -105,7 +106,31 @@ export function insertAttributes(view, from, to, text) {
   return true
 }
 
-export const attributes = EditorView.inputHandler.of(insertAttributes)
+// Backslashes also introduce string escapes, so pair them only at a head
+// that can carry metadata. A completed identity can then take attributes.
+export function insertIdentity(view, from, to, text) {
+  const { state } = view
+  if (text !== '\\' || state.readOnly || view.composing || from !== to ||
+      state.selection.ranges.length !== 1 || state.selection.main.head !== from) return false
+  const next = state.sliceDoc(from, from + 1)
+  if (next === '\\') {
+    const { tokens } = tokenize(state.sliceDoc(0, from + 1), grammar)
+    const id = tokens.at(-2)
+    if (id?.type !== 'StructuralIdentity' || id.span.end.offset !== from + 1) return false
+    view.dispatch(state.update({ selection: { anchor: from + 1 } }))
+    return true
+  }
+  if ((next && !/[\s@:=,>)\]}]/.test(next)) || !afterKey(state.sliceDoc(0, from), false)) return false
+  view.dispatch(state.update({
+    changes: { from, insert: '\\\\' }, selection: { anchor: from + 1 }, userEvent: 'input.type'
+  }))
+  return true
+}
+
+export const attributes = [
+  EditorView.inputHandler.of(insertAttributes),
+  EditorView.inputHandler.of(insertIdentity)
+]
 
 // The generic quote handler has no AEON syntax tree. Check only pipe
 // keystrokes so a literal pipe in prose, a string or a comment stays single.

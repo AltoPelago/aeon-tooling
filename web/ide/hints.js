@@ -21,16 +21,17 @@ const modes = ['|transport|', '|custom|', '|strict|']
 export function hint(line, symbol, index, lineStart) {
   if (local && (symbol?.type === 'prose' || /=\s*>`/.test(line)))
     return ['Prose', prose[0], 'brief:prose = ' + prose[1]]
-  if (local && /^\s*:version\b/.test(line))
+  const header = local && (!index?.colons || index.colons.get(lineStart + line.indexOf(':')) === 'header')
+  if (header && /^\s*:version\b/.test(line))
     return ['Document version', 'Prefix the version number with a caret.', ':version = ' + version]
-  if (local && /^\s*:mode\s*=/.test(line))
+  if (header && /^\s*:mode\s*=/.test(line))
     return ['Document mode', 'Choose how the compiler checks bindings. Available modes are ' + modes.join(', ') + '.', ':mode = |strict|']
-  if (local && (symbol?.header || /^\s*:/.test(line)))
+  if (local && (symbol?.header || (header && /^\s*:/.test(line))))
     return ['Document header', 'Place header fields before the body. Use :aeon to group them or prefix individual fields with a colon.', ':' + headers[0][1]]
   if (/^\s*\/\//.test(line)) return ['Line comment', 'Use two slashes for a note that runs to the end of the line.', '// A short note']
   if (/=\s*~/.test(line)) return ['Reference', 'Use ~ to copy a value or ~> to point to it. Choose a path from an earlier binding.', 'copy = ~mission.name']
   if (/^\s*<[\w-]+:node\b/.test(line)) return node
-  const type = line.match(/^\s*[\w-]+:([\w<>]+)/)?.[1]
+  const type = line.match(/^\s*[\w-]*:([\w<>]+)/)?.[1]
   const base = inferredType(index, type, lineStart)
   if (base) {
     const [description, example] = types.get(base)
@@ -50,16 +51,37 @@ const emptyValues = {
 }
 
 // Insert delimiters through CodeMirror so typing the closer steps over it.
-function pairedAssignment(lead, value) {
+function pairedCompletion(lead, value, closeNode = false) {
   return (view, option, from, to) => {
     const intro = view.state.update({
       ...insertCompletionText(view.state, lead + value.slice(0, -2), from, to),
       annotations: pickedCompletion.of(option)
     })
     const pair = insertBracket(intro.state, value.at(-2))
-    if (pair) view.dispatch([intro, pair])
+    if (pair && closeNode) {
+      const end = pair.state.selection.main.head + 1
+      view.dispatch([intro, pair, pair.state.update({ changes: { from: end, insert: '>' } })])
+    } else if (pair) view.dispatch([intro, pair])
     else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1))(view, option, from, to)
   }
+}
+
+function nodeActions(site) {
+  const options = [
+    { label: '@{}', detail: 'attributes', boost: 3 },
+    { label: '()', detail: 'children', boost: 2 }
+  ].slice(0, site.attributesOnly ? 1 : 2).map(option => ({
+    ...option, type: 'snippet', nodeAction: true,
+    apply: pairedCompletion('', option.label, site.close === null)
+  }))
+  if (!site.attributesOnly) options.push({
+    label: '>', detail: 'close node', type: 'keyword', nodeAction: true,
+    apply: site.close == null ? '>' : (view, option) => view.dispatch({
+      selection: { anchor: site.close }, scrollIntoView: true,
+      annotations: pickedCompletion.of(option), userEvent: 'input.complete'
+    })
+  })
+  return { prefix: '', options }
 }
 
 function assignments(type, spaced, name, analysis, offset) {
@@ -73,7 +95,7 @@ function assignments(type, spaced, name, analysis, offset) {
   const options = values.map(value => ({
     label: '= ' + value, type: 'snippet', boost: value === '$' ? 30 : 20,
     continueCompletion: sigils.has(value),
-    apply: empty ? pairedAssignment(lead, value)
+    apply: empty ? pairedCompletion(lead, value)
       : sigils.has(value) ? snippet(lead + value + '${}')
       : snippet(lead + '${1:' + value + '}')
   }))
@@ -125,8 +147,10 @@ export function suggestions(before, analysis, explicit, position, after = '') {
   if (quote) return
   const address = sansaSuggestions(analysis.sansa, position, after)
   if (address) return address
-  if (local && /^\s*:/.test(before)) {
-    const site = analysis.headers?.get(position - before.length + before.indexOf(':'))
+  const colons = analysis.valueTypes?.colons
+  const firstColon = position - before.length + before.indexOf(':')
+  if (local && /^\s*:/.test(before) && (!colons || colons.get(firstColon) === 'header')) {
+    const site = analysis.headers?.get(firstColon)
     const header = before.match(/^\s*:([\w-]*)$/)
     if (header) {
       const assigned = site?.assigned || /^\s*=/.test(after)
@@ -176,7 +200,11 @@ export function suggestions(before, analysis, explicit, position, after = '') {
         .map(s => ({ label: s.path, type: 'variable', detail: s.type, apply }))
     }
   }
-  const tag = before.match(/<[\w-]+:([\w]*)$/)
+  const nodeTag = analysis.nodeTags?.get(position)
+  if (nodeTag) return nodeActions(nodeTag)
+  const tag = colons
+    ? colons.get(position - before.length + before.lastIndexOf(':')) === 'node' && before.match(/:([\w]*)$/)
+    : before.match(/<[\w-]+:([\w]*)$/)
   if (tag) return {
     prefix: tag[1],
     options: [{ label: node[0], type: 'type', info: node[1], detail: node[2] }]
@@ -189,6 +217,7 @@ export function suggestions(before, analysis, explicit, position, after = '') {
   if (typed || site) {
     const name = site?.name ?? typed[1]
     const offset = site?.offset ?? position - spaced - name.length - 1
+    if (colons && colons.get(offset) !== 'type') return
     const type = inferredType(analysis.valueTypes, name, offset)
     if (type && startAssignment && (!analysis.valueTypes || site))
       return assignments(type, spaced > 0, name, analysis, offset)

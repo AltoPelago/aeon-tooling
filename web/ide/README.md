@@ -110,8 +110,18 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   the new name and adds `.aeon` if needed. The original file on disk stays
   unchanged.
 
-- Type `@` immediately after a key or node name to insert `@{}` with the
-  cursor inside. For example, type `title@` and then `role="heading"`.
+- After `<tag`, select `@{}` for attributes, `()` for children, or `>` to
+  finish the node. Studio places the cursor inside the chosen pair and
+  reuses the closing angle bracket. Press Escape before Enter to expand
+  the node without choosing a suggestion.
+- In the header/prose grammar, a leading `:` offers header fields before
+  the payload. In lists, tuples and node children, it offers datatypes for
+  anonymous values, including on an indented line. Use `<page:node(:string = "Hi")>`
+  to give a node an anonymous string child.
+- Type `@` after a key, node tag or structural identity, or at the start
+  of an anonymous value, to insert `@{}` with the cursor inside. Type
+  `\` to start a paired structural identity before attributes or a datatype.
+  For example, `items = [\A1\@{unit = "cm"}:int = 3]` combines all three.
 - Click the gutter arrow beside a multiline object, list, node or prose
   literal to fold or unfold it. Nested folds retain their state. Use
   Ctrl+Shift+[ and Ctrl+Shift+] for the current line (Cmd+Option+[ and

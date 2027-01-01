@@ -47,7 +47,7 @@ function listOptions(tokens, i) {
   }
 }
 
-export function valueTypes(source, tokens) {
+export function valueTypes(source, tokens, colons) {
   const sites = new Map(), custom = new Map(), assignments = new Map(), values = new Map()
   for (const [i, token] of tokens.entries()) {
     if (token.type !== 'Colon' && token.type !== 'Equals') continue
@@ -56,6 +56,7 @@ export function valueTypes(source, tokens) {
     if (offset == null) continue
     let equals = i, start, end = offset, name, interrupted = false
     if (colon) {
+      if (colons.get(offset) !== 'type') continue
       const last = annotationEnd(tokens, i)
       if (last !== undefined) {
         start = tokens[i + 1].span.start.offset
@@ -91,7 +92,7 @@ export function valueTypes(source, tokens) {
     const { document } = parse(tokens, { ...grammar, recovery: true })
     if (document?.header?.fields.get('mode')?.value === 'strict') custom.clear()
   }
-  return { sites, custom, assignments, values }
+  return { sites, custom, assignments, values, colons }
 }
 
 export function inferredType(index, name, offset) {
