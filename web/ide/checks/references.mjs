@@ -43,6 +43,16 @@ export function checkReferences(analyze, suggestions) {
     }
   })
 
+  test('replace complete attribute paths and keep trailing comments', () => {
+    for (const operator of ['~', '~>']) {
+      const before = 'ok = 1\na@{ ns = "alto.v1" } = 3\ncopy = ' + operator
+      const target = 'a.@.ns'
+      const result = analyze(before + target + ' // keep')
+      assert.deepEqual(result.diagnostics, [])
+      assert.equal(result.ranges.get(before.length), before.length + target.length)
+    }
+  })
+
   test('each reference in a document has its own cutoff', () => {
     const first = 'a = 1\nb = ~'
     const second = 'a\nc = 2\nd = ~>'

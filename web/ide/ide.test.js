@@ -67,3 +67,17 @@ test('long whitespace and escaped quotes preserve completion context', () => {
 
 checkReferences(analyze, suggestions)
 checkDatatypes(analyze, suggestions, hint, false)
+
+test('published path ranges include spaced steps but never consume embedded comments', () => {
+  for (const operator of ['~', '~>']) {
+    const before = 'items = [1,2]\ngroup = { old = 1 }\ncopy = ' + operator
+    for (const target of ['items [1]', '\nitems[0]', 'group . old', 'group. ["old"]']) {
+      const result = analyze(before + target + ' // keep')
+      assert.deepEqual(result.diagnostics, [])
+      assert.equal(result.ranges.get(before.length), before.length + target.length)
+    }
+    const commented = analyze(before + 'items[ // keep\n0]')
+    assert.deepEqual(commented.diagnostics, [])
+    assert.equal(commented.ranges.has(before.length), false)
+  }
+})
