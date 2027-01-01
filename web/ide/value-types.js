@@ -1,3 +1,4 @@
+import { annotationEnd } from './structure.js'
 import { tokenize } from '@altopelago/aeon-lexer'
 import { parse } from '@altopelago/aeon-parser'
 import { grammar } from './grammar.js'
@@ -46,26 +47,39 @@ function listOptions(tokens, i) {
   }
 }
 
-export function valueTypes(tokens) {
-  const sites = new Map(), custom = new Map()
+export function valueTypes(source, tokens) {
+  const sites = new Map(), custom = new Map(), assignments = new Map(), values = new Map()
   for (const [i, token] of tokens.entries()) {
-    if (token.type !== 'Equals') continue
-    const value = kind(tokens, i + 1)
-    let key = i - 1
-    if (tokens[key]?.type === 'RightAngle' && tokens[key - 2]?.type === 'LeftAngle') key -= 3
-    const annotation = tokens[key - 1]?.type === 'Colon' && tokens[key]?.type === 'Identifier'
-    if (annotation) key--
-    const colon = tokens[key]?.type === 'Colon'
-    const owner = tokens[colon ? key - 1 : key]
-    // A shorthand header starts its line with a colon and has no owner.
-    if (!owner || (colon && owner.span.end.line !== tokens[key].span.start.line)) continue
-    const offset = colon ? tokens[key].span.start.offset : owner.span.end.offset
-    const end = colon ? tokens[i - 1].span.end.offset : offset
-    const labels = value === 'LeftBracket' ? listOptions(tokens, i + 2) : undefined
-    if (byKind.has(value)) sites.set(offset, { value, end, labels })
-    if (!annotation || tokens[key + 1] !== tokens[i - 1]) continue
-    const name = tokens[key + 1].value
-    if (types.has(name) || name === 'node') continue
+    if (token.type !== 'Colon' && token.type !== 'Equals') continue
+    const colon = token.type === 'Colon'
+    const offset = colon ? token.span.start.offset : tokens[i - 1]?.span.end.offset
+    if (offset == null) continue
+    let equals = i, start, end = offset, name, interrupted = false
+    if (colon) {
+      const last = annotationEnd(tokens, i)
+      if (last !== undefined) {
+        start = tokens[i + 1].span.start.offset
+        end = tokens[last].span.end.offset
+        // Preserve trivia before the type. Don't replace across comments
+        // embedded in a generic argument or clarifier.
+        const parts = tokens.slice(i + 1, last + 1)
+        name = parts.map(t => source.slice(t.span.start.offset, t.span.end.offset)).join('')
+        interrupted = name.length !== end - start
+        if (tokens[last + 1]?.type !== 'Equals') {
+          assignments.set(end, { name, offset })
+          continue
+        }
+        values.set(tokens[last + 1].span.start.offset, { name, offset })
+        equals = last + 1
+      } else if (tokens[i + 1]?.type === 'Equals') {
+        equals = i + 1
+        end = token.span.end.offset
+      } else continue
+    } else if (values.has(token.span.start.offset) || tokens[i - 1]?.type === 'Colon') continue
+    const value = kind(tokens, equals + 1)
+    const labels = value === 'LeftBracket' ? listOptions(tokens, equals + 2) : undefined
+    if (byKind.has(value) || name) sites.set(offset, { value, start, end, labels, interrupted })
+    if (!name || types.has(tokens[i + 1].value) || name === 'node') continue
     // Keep one entry per name and kind. The first use establishes when
     // inference starts, and a repeat counts even when editing the first use.
     if (!custom.has(name)) custom.set(name, { first: offset, uses: new Map() })
@@ -77,7 +91,7 @@ export function valueTypes(tokens) {
     const { document } = parse(tokens, { ...grammar, recovery: true })
     if (document?.header?.fields.get('mode')?.value === 'strict') custom.clear()
   }
-  return { sites, custom }
+  return { sites, custom, assignments, values }
 }
 
 export function inferredType(index, name, offset) {
@@ -94,12 +108,14 @@ export function inferredType(index, name, offset) {
 
 export function matchingTypes(index, offset) {
   const site = index?.sites.get(offset)
-  const labels = site ? [...(site.labels ?? byKind.get(site.value))] : [...types.keys()]
+  if (site?.interrupted) return { labels: [] }
+  const known = site?.labels ?? byKind.get(site?.value)
+  const labels = [...(known ?? types.keys())]
   for (const [name, { first, uses }] of index?.custom ?? []) {
-    if (site) {
+    if (known) {
       const use = uses.get(site.value)
       if (use && (use.first !== offset || use.repeated)) labels.push(name)
     } else if (first < offset) labels.push(name)
   }
-  return { labels, end: site?.end }
+  return { labels, start: site?.start, end: site?.end }
 }

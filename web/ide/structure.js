@@ -99,19 +99,26 @@ export function foldRanges(source) {
 
 const keyTypes = new Set(['Identifier', 'String', 'True', 'False', 'Yes', 'No', 'On', 'Off'])
 
-// Only offer assignments at real datatype tokens. A following equals can
-// be on the next line or separated by a comment, outside the cursor line.
-export function assignmentSites(tokens) {
-  const sites = new Set()
-  for (const [i, token] of tokens.entries()) {
-    if (token.type !== 'Colon' || tokens[i + 1]?.type !== 'Identifier') continue
-    const key = tokens[i - 1]?.type
-    if (!keyTypes.has(key) && key !== 'RightBrace') continue
-    let end = i + 1
-    if (tokens[end + 1]?.type === 'LeftAngle' && tokens[end + 3]?.type === 'RightAngle') end += 3
-    if (tokens[end + 1]?.type !== 'Equals') sites.add(tokens[end].span.end.offset)
+// Datatype names accept the same bare words as keys. Walk only the
+// descriptor after this colon, stopping before another binding or value.
+export function annotationEnd(tokens, colon) {
+  const owner = tokens[colon - 1], first = tokens[colon + 1]
+  if (!owner || (!keyTypes.has(owner.type) && owner.type !== 'RightBrace') ||
+      owner.span.end.line !== tokens[colon].span.start.line ||
+      !keyTypes.has(first?.type) || first.type === 'String') return
+  let end = colon + 1
+  for (const opener of ['LeftAngle', 'LeftBracket']) {
+    if (tokens[end + 1]?.type !== opener) continue
+    const stack = []
+    do {
+      const type = tokens[++end]?.type
+      if (type === 'LeftAngle') stack.push('RightAngle')
+      else if (type === 'LeftBracket') stack.push('RightBracket')
+      else if (type === stack.at(-1)) stack.pop()
+      else if (!keyTypes.has(type) && type !== 'Comma' && type !== 'Number') return
+    } while (stack.length)
   }
-  return sites
+  return end
 }
 
 export function afterKey(source) {

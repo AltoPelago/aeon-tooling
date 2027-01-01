@@ -53,6 +53,34 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     }
   })
 
+  test('literal words and compound custom types work in both menus and assignments', () => {
+    for (const name of ['yes', 'no', 'on', 'off', 'true', 'false', 'Name<T>', 'Name<T,U>',
+      'Name[1]', 'Name["red"]', 'Name<list<T>>']) {
+      const doc = 'a:' + name + ' = "Bob"\n'
+      assert.deepEqual(analyze(doc).diagnostics, [], name)
+      assert.equal(choices(doc + 'b:', '').at(-1), name)
+      assert.deepEqual(choices(doc + 'b:', ' = "Ann"'), ['string', name])
+      assert.deepEqual(choices(doc + 'b:' + name, ''), ['= ""'])
+      assert.deepEqual(choices(doc + 'b:' + name + ' = ', ''), ['"Aurora"'])
+    }
+  })
+
+  test('editing an annotation preserves comments and surrounding whitespace', () => {
+    for (const gap of ['', ' /* keep */ ', ' // keep\n  ']) {
+      const doc = 'x:' + gap + 'Label = "hi"'
+      const { options } = suggestions('x:', analyze(doc), true, 2, gap.split('\n')[0])
+      const option = options.find(o => o.label === 'string')
+      const view = {
+        state: EditorState.create({ doc, selection: { anchor: 2 } }),
+        dispatch(spec) { this.state = this.state.update(spec).state }
+      }
+      option.apply(view, option, 2, 2)
+      assert.equal(view.state.sliceDoc(), doc.replace('Label', 'string'))
+      assert.equal(view.state.selection.main.head, 2 + gap.length + 'string'.length)
+    }
+    assert.deepEqual(choices('x:', 'list</* keep */string> = ["hi"]'), [])
+  })
+
   test('custom names follow built-ins and reuse consistent prior assignments', () => {
     const doc = 'a:name = "Bob"\nother:name = "Ann"\nflag:visible = true\n'
     const builtins = choices('b:', '')

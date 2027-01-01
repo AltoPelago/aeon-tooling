@@ -6,7 +6,7 @@ import { resolvePaths, formatPath } from '@altopelago/aeon-aes'
 import { compile } from '@altopelago/aeon-core'
 import { highlightAeon } from '@altopelago/aeon-highlight'
 
-import { assignmentSites, structureRanges } from './structure.js'
+import { structureRanges } from './structure.js'
 import { grammar, local } from './grammar.js'
 
 // Convert the highlighter's escaped spans to source offsets without injecting HTML.
@@ -225,7 +225,7 @@ export function analyze(source) {
   const references = recover ? recoverReferences(source, tokens, targets) ?? symbols : symbols
   const ranges = referenceRanges(source, tokens, targets)
   return {
-    symbols, references, ranges, assignmentSites: assignmentSites(tokens), valueTypes: valueTypes(tokens),
+    symbols, references, ranges, valueTypes: valueTypes(source, tokens),
     sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens) : undefined,
     ...structureRanges(source, tokens, lexerErrors), marks: marks(source),
     diagnostics: [

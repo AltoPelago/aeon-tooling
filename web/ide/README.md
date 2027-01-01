@@ -146,7 +146,9 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
 - Custom types from earlier bindings appear after the built-in types. With
   `a:name = "Bob"`, select `name` after `b:` to get the string template `= ""`.
   When earlier uses disagree, the name stays available without a template.
-  These suggestions do not change compiler validation.
+  Names like `yes` and compound types like `Name<T>` or `Name[1]` work too.
+  Studio skips replacement if a type contains spaces or comments between
+  its tokens. These suggestions do not change compiler validation.
 - Add `:` after a key that already has a value to narrow the datatype menu.
   For example, with `title:Label = "Welcome"` in the document, typing the colon
   in `hello: = "hello"` offers `string` and `Label`. Studio uses literal kinds

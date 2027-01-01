@@ -40,7 +40,7 @@ export function hint(line, symbol, index, lineStart) {
   return ['Typed bindings', 'Add a colon after a key to declare its type. The compiler checks the assigned value.', 'name:string = "Aurora"']
 }
 
-export const datatypePattern = /:([\w<>]*)$/
+const datatypePattern = /:([\w<>]*)$/
 export const referencePattern = /~>?([\w.-]*)$/
 
 const emptyValues = {
@@ -87,15 +87,15 @@ function assignments(type, spaced, name, analysis, offset) {
   return { prefix: '', options }
 }
 
-function replaceThrough(text, end) {
+function replaceThrough(text, end, start) {
   return (view, option, from) => view.dispatch({
-    ...insertCompletionText(view.state, text ?? option.label, from, end),
+    ...insertCompletionText(view.state, text ?? option.label, start ?? from, end),
     annotations: pickedCompletion.of(option)
   })
 }
 
 export function typeOptions(analysis, offset, position, startAssignment = false) {
-  const { labels, end } = matchingTypes(analysis.valueTypes, offset)
+  const { labels, start, end } = matchingTypes(analysis.valueTypes, offset)
   return labels.map(label => {
     const base = inferredType(analysis.valueTypes, label, offset)
     const [info, detail] = types.get(label) ?? [
@@ -105,7 +105,7 @@ export function typeOptions(analysis, offset, position, startAssignment = false)
     return {
       label, type: 'type', info, detail, boost: types.has(label) ? 0 : -1,
       continueCompletion: end == null && startAssignment && !!base,
-      apply: end > position ? replaceThrough(label, end) : undefined
+      apply: end > position ? replaceThrough(label, end, start) : undefined
     }
   })
 }
@@ -185,19 +185,22 @@ export function suggestions(before, analysis, explicit, position, after = '') {
   const typed = trimmed.match(datatypePattern)
   const spaced = before.length - trimmed.length
   const startAssignment = /^\s*(?:$|[,}\])]|\/\/)/.test(after)
-  if (typed) {
-    const name = typed[1]
-    const offset = position - spaced - name.length - 1
+  const site = analysis.valueTypes?.assignments.get(position - spaced)
+  if (typed || site) {
+    const name = site?.name ?? typed[1]
+    const offset = site?.offset ?? position - spaced - name.length - 1
     const type = inferredType(analysis.valueTypes, name, offset)
-    if (type && startAssignment && (!analysis.assignmentSites || analysis.assignmentSites.has(position - spaced)))
+    if (type && startAssignment && (!analysis.valueTypes || site))
       return assignments(type, spaced > 0, name, analysis, offset)
-    if (!spaced) return { prefix: name, options: typeOptions(analysis, offset, position, startAssignment) }
+    if (typed && !spaced) return { prefix: typed[1], options: typeOptions(analysis, offset, position, startAssignment) }
   }
   const equals = before.lastIndexOf('=')
   const value = equals < 0 ? null : before.slice(equals + 1).match(/^\s*([!$?&#%|^]?[\w-]*)$/)
   if (value) {
     const annotation = before.slice(0, equals).trimEnd().match(/:([\w<>]+)$/)
-    const type = annotation && inferredType(analysis.valueTypes, annotation[1], position - before.length + annotation.index)
+    const binding = analysis.valueTypes?.values.get(position - before.length + equals)
+    const type = binding ? inferredType(analysis.valueTypes, binding.name, binding.offset)
+      : annotation && inferredType(analysis.valueTypes, annotation[1], position - before.length + annotation.index)
     if (value[1].startsWith('|') && after.startsWith('|')) return
     let choices = types.has(type) ? types.get(type).slice(1) : ['true', 'false', 'on', 'off']
     if (/^[^\w-]/.test(value[1])) choices = choices.filter(choice => choice.startsWith(value[1][0]))

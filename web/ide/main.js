@@ -12,7 +12,7 @@ import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRigh
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
-import { hint, suggestions, typeOptions, referencePattern, datatypePattern } from './hints.js'
+import { hint, suggestions, typeOptions, referencePattern } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
@@ -40,7 +40,7 @@ async function complete(context) {
   // Prose, reference paths and assignment sites must match the current edit.
   const reference = referencePattern.test(before)
   let analysis = {}
-  if (local || context.explicit || reference || /[$?]|:[\w<>]+\s*=/.test(before) || datatypePattern.test(before.trimEnd())) {
+  if (local || context.explicit || reference || /[$?:]/.test(before)) {
     context.addEventListener('abort', () => {}, { onDocChange: true })
     analysis = await pendingAnalysis.promise
     if (context.aborted || view.state.doc !== context.state.doc) return null
@@ -229,13 +229,13 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, assignmentSites, valueTypes, sansa, headers }) {
+function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, valueTypes, sansa, headers }) {
   view.dispatch({ effects: [
     ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds), setPairs.of(pairs)
   ] })
   symbols = outline
   currentTypes = valueTypes
-  pendingAnalysis.resolve({ references, ranges, assignmentSites, valueTypes, sansa, headers })
+  pendingAnalysis.resolve({ references, ranges, valueTypes, sansa, headers })
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {
