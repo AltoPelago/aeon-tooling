@@ -53,16 +53,17 @@ const emptyValues = {
 // Insert delimiters through CodeMirror so typing the closer steps over it.
 function pairedCompletion(lead, value, closeNode = false) {
   return (view, option, from, to) => {
-    const intro = view.state.update({
-      ...insertCompletionText(view.state, lead + value.slice(0, -2), from, to),
+    // Register a missing > through CodeMirror, then replace the temporary
+    // opener with the requested content. Both closers support overtyping.
+    const outer = closeNode && insertBracket(view.state, '<')
+    const state = outer ? outer.state : view.state
+    const intro = state.update({
+      ...insertCompletionText(state, lead + value.slice(0, -2), from, outer ? to + 1 : to),
       annotations: pickedCompletion.of(option)
     })
     const pair = insertBracket(intro.state, value.at(-2))
-    if (pair && closeNode) {
-      const end = pair.state.selection.main.head + 1
-      view.dispatch([intro, pair, pair.state.update({ changes: { from: end, insert: '>' } })])
-    } else if (pair) view.dispatch([intro, pair])
-    else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1))(view, option, from, to)
+    if (pair) view.dispatch(outer ? [outer, intro, pair] : [intro, pair])
+    else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1) + (closeNode ? '>' : ''))(view, option, from, to)
   }
 }
 

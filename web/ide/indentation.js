@@ -120,7 +120,7 @@ export function insertIdentity(view, from, to, text) {
     view.dispatch(state.update({ selection: { anchor: from + 1 } }))
     return true
   }
-  if ((next && !/[\s@:=,>)\]}]/.test(next)) || !afterKey(state.sliceDoc(0, from), false)) return false
+  if ((next && !/[\s@:=,>()\]}]/.test(next)) || !afterKey(state.sliceDoc(0, from), false)) return false
   view.dispatch(state.update({
     changes: { from, insert: '\\\\' }, selection: { anchor: from + 1 }, userEvent: 'input.type'
   }))
@@ -155,7 +155,7 @@ export const aeonPairs = [
   EditorState.languageData.of(() => [{
     closeBrackets: {
       brackets: ['{', '[', '(', '<', '"', "'", '`', '|'],
-      before: ')]}:;>,=/'
+      before: '()]}:;>,=/'
     }
   }])
 ]

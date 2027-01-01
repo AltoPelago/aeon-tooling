@@ -122,3 +122,27 @@ test('anonymous metadata pairs identities and attributes without altering string
   for (const prefix of ['x = ["abc', 'x = [// comment', 'x = [/*', 'x = [:string', '<page("text"'])
     assert.equal(afterKey(prefix), false, prefix)
 })
+
+test('completed comments preserve metadata positions and active comments stay literal', () => {
+  for (const doc of ['/* note */ title', 'obj = {/* note */ title', '< /* note */ tag',
+    'items = [/*ok*/ ', 'items = [1, /* note */ ', '<page(/* note */ ', 'items = [// note\n  ']) {
+    assert.ok(afterKey(doc), doc)
+    assert.ok(afterKey(doc, false), doc)
+  }
+  for (const doc of ['items = [// hi', 'items = [/* hi', 'items = ["text', 'items = [1 /* note */ '])
+    assert.equal(afterKey(doc), false, doc)
+})
+
+test('a node accepts identity and attributes before existing children', () => {
+  const view = {
+    state: EditorState.create({ doc: '<tag()>', selection: { anchor: 4 }, extensions: [editorSetup, aeonPairs] }),
+    dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+  }
+  assert.ok(insertIdentity(view, 4, 4, '\\'))
+  view.dispatch(view.state.update(view.state.replaceSelection('A')))
+  assert.ok(insertIdentity(view, 6, 6, '\\'))
+  assert.ok(insertAttributes(view, 7, 7, '@'))
+  assert.equal(view.state.sliceDoc(), '<tag\\A\\@{}()>')
+  assert.equal(view.state.selection.main.head, 9)
+  assert.deepEqual(analyze(view.state.sliceDoc()).diagnostics, [])
+})

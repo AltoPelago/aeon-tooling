@@ -73,6 +73,25 @@ export function checkNodes(analyze, suggestions) {
     }
   })
 
+  test('node actions complete missing closers at container and sibling boundaries', () => {
+    for (const [before, after] of [['<tag', ''], ['items = [<tag', ']'], ['<page(<tag', ')>'],
+      ['items = [<tag', ', 1]'], ['<tag', '\nx = 1']]) {
+      for (const label of ['@{}', '()', '>']) {
+        let state = accept(before, after, label)
+        const doc = before + (label === '>' ? '' : label) + '>' + after
+        assert.equal(state.sliceDoc(), doc)
+        assert.deepEqual(analyze(doc).diagnostics, [])
+        if (label !== '>') {
+          state = insertBracket(state, label.at(-1)).state
+          state = insertBracket(state, '>').state
+          assert.equal(state.sliceDoc(), doc)
+          assert.equal(state.selection.main.head, doc.length - after.length)
+        }
+      }
+    }
+    assert.ok(insertBracket(accept('<tag', '()>', '@{}'), '}'))
+  })
+
   test('node options respect tag position, existing syntax and literal boundaries', () => {
     for (const before of ['<tag', '<yes', '<"two words"', '<parent(<child']) {
       assert.deepEqual(options(before, '>').map(o => o.label), ['@{}', '()', '>'])
@@ -82,6 +101,7 @@ export function checkNodes(analyze, suggestions) {
       assert.equal(accept('<tag', after, '@{}').sliceDoc(), '<tag@{}' + after)
     }
     for (const [before, after] of [['<tag', '@{}>'], ['<ta', 'g>'], ['a:list<string', '>'],
+      ['a:Name<list <string', '>> = 2'], ['a:Name<yes<string', '>> = 2'],
       ['a:list <string', '>'], ['// <tag', ''], ['/* <tag', ' */'], ['a = "<tag', '"'],
       ['a = >`\n<tag', '\n`'], ['p = $.<"tag"', '>']]) {
       assert.ok(!options(before, after).some(o => o.nodeAction), before)

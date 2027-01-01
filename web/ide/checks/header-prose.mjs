@@ -146,7 +146,8 @@ test('header shorthand is limited to the initial header area', () => {
     const result = suggestions(before.split('\n').at(-1), analyze(before + after), false, before.length, after)
     return result?.options.map(o => o.label) ?? []
   }
-  for (const prefix of ['', '// title\n', ':mode = |custom|\n', ':profile =\n  "core"\n']) {
+  for (const prefix of ['', '// title\n', ':mode = |custom|\n', ':profile =\n  "core"\n',
+    ':profile\n = "core"\n', ':profile /* keep */\n = "core"\n']) {
     assert.ok(choices(prefix + ':', '\nx = 1').includes('version'), prefix)
   }
   for (const prefix of ['x = 1\n', '<page>\n', ':mode = |custom|\nx = []\n',

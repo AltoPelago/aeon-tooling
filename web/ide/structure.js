@@ -46,7 +46,23 @@ export function structureRanges(source, tokens, errors) {
         if (tokens[i + 1]?.value === 'aeon') header = false
         return
       }
-      header = false
+      // A header assignment can continue across a line break before '='.
+      if (keyTypes.has(token.type) || token.type === 'LeftAngle') header = false
+    }
+    // A node child is inside parentheses. An angle directly inside another
+    // angle belongs to a nested datatype, even with whitespace before '<'.
+    if (token.type === 'LeftAngle' && tokens[parent]?.type !== 'LeftAngle' &&
+        isNode(tokens, i) && tokens[i - 2]?.type !== 'Colon') {
+      const tag = tokens[i + 1]
+      if (!keyTypes.has(tag?.type) || source[tag.span.start.offset] === '`') return
+      const head = tokens[i + 2]?.type === 'StructuralIdentity' ? i + 2 : i + 1
+      const end = tokens[head].span.end, next = tokens[head + 1]
+      if (next.type === 'RightAngle') nodeTags.set(end.offset, { close: next.span.end.offset })
+      else if (next.type === 'LeftParen' || next.type === 'Colon')
+        nodeTags.set(end.offset, { attributesOnly: true })
+      else if (['EOF', 'Comma', 'RightBracket', 'RightParen', 'RightBrace'].includes(next.type) ||
+          (next.span.start.line > end.line && !['At', 'StructuralIdentity'].includes(next.type)))
+        nodeTags.set(end.offset, { close: null })
     }
     if (token.type !== 'Colon') return
     const container = tokens[parent]?.type
@@ -82,17 +98,6 @@ export function structureRanges(source, tokens, errors) {
   }, visit)
   for (const [i, token] of tokens.entries()) {
     const { start, end } = token.span
-    if (token.type === 'LeftAngle' && isNode(tokens, i) && tokens[i - 2]?.type !== 'Colon') {
-      const tag = tokens[i + 1]
-      const head = tokens[i + 2]?.type === 'StructuralIdentity' ? i + 2 : i + 1
-      const next = tokens[head + 1]
-      if (keyTypes.has(tag?.type) && source[tag.span.start.offset] !== '`') {
-        if (next.type === 'RightAngle' || next.type === 'EOF')
-          nodeTags.set(tokens[head].span.end.offset, { close: next.type === 'RightAngle' ? next.span.end.offset : null })
-        else if (next.type === 'LeftParen' || next.type === 'Colon')
-          nodeTags.set(tokens[head].span.end.offset, { attributesOnly: true })
-      }
-    }
     if (token.type === 'String' || token.type === 'SymbolicLiteral' || token.type === 'StructuralIdentity')
       pair(start.offset, end.offset - 1)
     if (token.type === 'SansaAddressLiteral') selectorPairs(source, start.offset, end.offset, pair)
@@ -158,13 +163,16 @@ export function annotationEnd(tokens, colon) {
 }
 
 export function afterKey(source, allowIdentity = true) {
-  const { tokens, errors } = tokenize(source, { ...grammar, includeComments: true })
+  const { tokens: all, errors } = tokenize(source, { ...grammar, includeComments: true })
+  const last = all.at(-2)
+  if (last?.type === 'LineComment' && last.span.end.offset === source.length) return false
+  if (errors.some(e => e.span?.end.offset === source.length)) return false
+  const tokens = all.filter(t => t.type !== 'LineComment' && t.type !== 'BlockComment')
   const key = tokens.at(-2), previous = tokens.at(-3)
-  if (!key || errors.some(e => e.span?.end.offset === source.length)) return false
+  if (!key) return false
   const parent = tokens[walkPairs(source, tokens).at(-1)]
   if (key.type === 'StructuralIdentity') return allowIdentity
   if (parent?.type === 'LeftBracket' || parent?.type === 'LeftParen') {
-    if (key.type === 'LineComment' && key.span.end.offset === source.length) return false
     return key === parent || key.type === 'Comma' ||
       (key.span.end.line < tokens.at(-1).span.start.line && key.type !== 'Equals')
   }
