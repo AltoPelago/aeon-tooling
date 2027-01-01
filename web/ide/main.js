@@ -1,3 +1,4 @@
+import { DocumentTabs } from './tabs.js'
 import { downloadName, renameFile } from './filename.js'
 import { editorSetup, setFolds } from './editor-setup.js'
 import { EditorView, Decoration, keymap } from '@codemirror/view'
@@ -6,17 +7,17 @@ import { autocompletion, startCompletion } from '@codemirror/autocomplete'
 import { aeonPairs, attributes, indentation } from './indentation.js'
 import { setDiagnostics, lintGutter } from '@codemirror/lint'
 import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
-  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil } from 'lucide'
+  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
 import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
 import { hint, suggestions } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
 const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
-  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil }
-const refreshIcons = () => createIcons({ icons, attrs: { width: 17, height: 17 } })
+  ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X }
+const refreshIcons = (root = document) => createIcons({ root, icons, attrs: { width: 17, height: 17 } })
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
-let revision = 0, timer, symbols = [], original, pendingReferences
+let revision = 0, timer, symbols = [], pendingReferences
 const paint = StateEffect.define()
 const colors = StateField.define({
   create: () => Decoration.none,
@@ -81,7 +82,7 @@ function check(state) {
   pendingReferences?.resolve([])
   pendingReferences = Promise.withResolvers()
   revision++
-  $('#dirty').hidden = state.doc.eq(original)
+  tabs.active.dirty.hidden = state.doc.eq(tabs.active.original)
   $('#status').textContent = 'Checking…'
   $('#results').textContent = 'Checking document…'
   $('#count').textContent = '…'
@@ -105,58 +106,96 @@ const extensions = [
 ]
 const view = new EditorView({ parent: $('#editor') })
 
-const filename = $('#filename')
-const filenameLabel = $('#filename span')
-const rename = $('#rename')
+const tabs = new DocumentTabs(view, extensions)
 
-function showName(name) {
-  filenameLabel.textContent = name
-  filename.title = name + ' — Click or press F2 to rename'
-  document.title = name + ' · AEON Studio'
-  filename.hidden = false
-  rename.hidden = true
+function showName(tab) {
+  tab.filename.querySelector('span').textContent = tab.name
+  tab.filename.title = tab.name + (tab === tabs.active ? ' — Click or press F2 to rename' : '')
+  tab.close.title = 'Close ' + tab.name
+  tab.close.setAttribute('aria-label', tab.close.title)
+  tab.filename.hidden = false
+  tab.rename.hidden = true
+  if (tab === tabs.active) document.title = tab.name + ' · AEON Studio'
 }
 
 function startRename() {
-  rename.value = filenameLabel.textContent
+  const { rename, filename, name } = tabs.active
+  rename.value = name
   filename.hidden = true
   rename.hidden = false
   rename.focus()
-  rename.setSelectionRange(0, rename.value.replace(/\.aeon$/i, '').length)
+  rename.setSelectionRange(0, name.replace(/\.aeon$/i, '').length)
   return true
 }
 
-function finishRename(cancel = false) {
-  if (rename.hidden) return
-  const previous = filenameLabel.textContent
-  showName(cancel ? previous : renameFile(rename.value, previous))
+function finishRename(tab, cancel = false) {
+  if (tab.rename.hidden) return
+  if (!cancel) tab.name = renameFile(tab.rename.value, tab.name)
+  showName(tab)
 }
 
-filename.onclick = startRename
-filename.onkeydown = event => {
-  if (event.key === 'F2') startRename()
-}
-rename.onblur = () => finishRename()
-rename.onkeydown = event => {
-  if (event.isComposing) return
-  const save = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's'
-  if (!save && event.key !== 'Enter' && event.key !== 'Escape') return
-  event.preventDefault()
-  finishRename(event.key === 'Escape')
-  view.focus()
-  if (save) download()
+function mount(tab) {
+  const element = $('#tab-template').content.firstElementChild.cloneNode(true)
+  const filename = element.querySelector('.filename')
+  const rename = element.querySelector('.rename')
+  const close = element.querySelector('.close')
+  Object.assign(tab, { element, filename, rename, close, dirty: element.querySelector('.dirty') })
+  element.onclick = event => {
+    if (close.contains(event.target) || event.target === rename) return
+    if (tab === tabs.active) startRename()
+    else activate(tab)
+  }
+  filename.onkeydown = event => {
+    if (event.key === 'F2') {
+      event.preventDefault()
+      if (tab !== tabs.active) activate(tab)
+      startRename()
+    }
+  }
+  rename.onblur = () => finishRename(tab)
+  rename.onkeydown = event => {
+    if (event.isComposing) return
+    const save = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's'
+    if (!save && event.key !== 'Enter' && event.key !== 'Escape') return
+    event.preventDefault()
+    finishRename(tab, event.key === 'Escape')
+    view.focus()
+    if (save) download()
+  }
+  close.onclick = () => {
+    if (tabs.changed(tab) && !confirm('Discard changes to ' + tab.name + '? Make sure you have kept a downloaded copy.')) return
+    const next = tabs.close(tab)
+    element.remove()
+    if (next !== tabs.active) activate(next)
+    else view.focus()
+  }
+  filename.setAttribute('aria-pressed', 'false')
+  showName(tab)
+  refreshIcons(element)
+  $('#toolbar').append(element)
 }
 
-function load(name, doc, anchor = 0) {
-  const state = EditorState.create({ doc, extensions, selection: { anchor } })
-  original = state.doc
+function activate(tab) {
+  const previous = tabs.active
+  if (previous) finishRename(previous)
+  if (!tab.element) mount(tab)
+  tabs.select(tab)
+  if (previous) {
+    previous.filename.setAttribute('aria-pressed', 'false')
+    showName(previous)
+  }
+  tab.filename.setAttribute('aria-pressed', 'true')
+  showName(tab)
+  tab.element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   symbols = []
-  showName(name)
   $('#outline').replaceChildren()
-  view.setState(state)
-  updateCursor(state)
-  check(state)
+  updateCursor(view.state)
+  check(view.state)
   view.focus()
+}
+
+function load(...args) {
+  activate(tabs.add(...args))
 }
 
 function jump(from) {
@@ -208,7 +247,7 @@ function render({ diagnostics, marks, folds = new Map(), symbols: outline, refer
   }
   if (!diagnostics.length) results.innerHTML = '<i data-lucide="circle-check"></i>No problems found'
   $('#status').textContent = diagnostics.length ? 'Check problems' : '✓  Checks passed'
-  refreshIcons()
+  refreshIcons(results)
 }
 
 function failure(message) {
@@ -223,42 +262,43 @@ worker.onmessage = ({ data }) => {
   else render(data)
 }
 
-function canReplace() {
-  return view.state.doc.eq(original) || confirm('Discard changes to this document? Make sure you have kept a downloaded copy.')
-}
 function openFile() {
   $('#file').click()
   return true
 }
 $('#file').onchange = async event => {
-  const file = event.target.files[0]
+  const files = Array.from(event.target.files)
   event.target.value = ''
-  if (!file) return
-  try {
-    const text = await file.text()
-    if (canReplace()) load(file.name, text)
-  } catch (error) {
-    alert('Could not open file. ' + error.message)
+  let last
+  for (const file of files) {
+    try {
+      const tab = tabs.add(file.name, await file.text())
+      mount(tab)
+      last = tab
+    } catch (error) {
+      alert('Could not open ' + file.name + '. ' + error.message)
+    }
   }
+  if (last?.element.isConnected && last !== tabs.active) activate(last)
 }
 function download() {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([view.state.doc.toString()], { type: 'text/plain;charset=utf-8' }))
-  finishRename()
-  link.download = downloadName(filenameLabel.textContent)
+  finishRename(tabs.active)
+  link.download = downloadName(tabs.active.name)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
   // A Blob link cannot report cancellation or successful persistence.
-  // Keep the loaded baseline for New, Open and beforeunload protection.
+  // Keep the loaded baseline for tab close and beforeunload protection.
   return true
 }
 window.addEventListener('beforeunload', event => {
-  if (!view.state.doc.eq(original)) {
+  if (tabs.items.some(tab => tabs.changed(tab))) {
     event.preventDefault()
     event.returnValue = true
   }
 })
-$('#new').onclick = () => { if (canReplace()) load('untitled.aeon', '') }
+$('#new').onclick = () => load()
 $('#open').onclick = openFile
 $('#download').onclick = download
 $('#suggest').onclick = () => { view.focus(); startCompletion(view) }
