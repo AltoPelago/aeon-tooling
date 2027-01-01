@@ -61,11 +61,14 @@ highlighter and their AEON dependencies from that checkout. The worker
 explicitly requests the [header-prose target](../../docs/header-prose.md).
 A missing or incompatible compiler stops startup.
 
-Type `:` at the start of a document for header templates. Use `brief:prose = `
+Type `:` at the start of a document for header templates. Choose `version`
+to insert `:version = ^1.0` or `mode` to
+insert `:mode = ` and pick `|transport|`, `|custom|` or `|strict|`. Use `brief:prose = `
 to get a prose literal suggestion. For example, this document declares strict
 mode and gives the body an explicit datatype.
 
 ```aeon
+:version = ^1.0
 :mode = |strict|
 
 brief:prose = >`
@@ -115,7 +118,7 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   Cmd+Option+] on macOS). Ctrl+Alt+[ and Ctrl+Alt+] fold and unfold all.
 
 - Type an opening brace, bracket, parenthesis, angle bracket, single quote,
-  double quote or backtick to insert its partner. Type the closing character
+  double quote, backtick or symbol pipe (`|`) to insert its partner. Type the closing character
   to move past it, or use Backspace between an empty pair to remove both.
   With text selected, typing the opener wraps the selection.
 
@@ -129,11 +132,25 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   Shift+Tab outdents. Press Escape then Tab to move focus out of the editor.
 - Replace the sample crew count with `"four"`. Click the resulting problem to
   jump to the failing binding. Change it back to `4` to clear the diagnostic.
+- Type a complete datatype or choose one from the menu to get an assignment
+  suggestion. For example, type `name:string` and accept `= ""` to write
+  between the quotes. For `status:symbol`, accept `= ||` and type a name
+  between the pipes. Scalar examples are selected so you can replace them.
+  For a prefixed literal, accept the sigil and continue typing or choose
+  a matching example. For instance, `a:null` offers `= !`, then `!none`,
+  `!notSet` and other null values. SANSA offers both `= $` and `= ?`.
+  Press Escape to dismiss the menu and keep typing.
 - Type `ready:` to select a datatype or `ready:boolean = ` to see boolean values.
   Type `path:sansa = ` for root or contextual addresses, or `start:wtc = `
   for a named zone or local time. The menu includes the reserved datatypes
   and aliases for the active compiler. Use `<scene:` for the node annotation.
   Use **Suggest** or Ctrl+Space on a blank line for binding templates.
+- Type `path:sansa` and accept `= $` for the document root, or `= ?` for
+  a contextual address. A dot offers selectors such as `<"">` for a local
+  namespace and `[""]` for a quoted member. Rooted paths also offer matching
+  document members. Given `a = { list = [1, 2, 3] }`, completing `$.a.list`
+  offers `[]` with the cursor inside and indices 0, 1 and 2. The menu shows
+  up to 50 indices. You can type any index directly.
 - Type `copy = ~` or `link = ~>` to see paths from earlier bindings, including
   nested fields. Type `mission.` to narrow the list, then press Enter to
   accept a path.

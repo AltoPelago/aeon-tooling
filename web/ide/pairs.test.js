@@ -17,7 +17,7 @@ function type(state, text) {
 }
 
 test('auto-close AEON delimiters and step over their partners', () => {
-  for (const [open, close] of ['{}', '[]', '()', '<>', '""', "''", '``']) {
+  for (const [open, close] of ['{}', '[]', '()', '<>', '""', "''", '``', '||']) {
     const paired = type(editor(), open)
     assert.equal(paired.sliceDoc(), open + close)
     assert.equal(paired.selection.main.head, 1)
@@ -40,4 +40,12 @@ test('wrap selected text without replacing it', () => {
   const state = type(editor('scene', { anchor: 0, head: 5 }), '<')
   assert.equal(state.sliceDoc(), '<scene>')
   assert.equal(state.sliceDoc(state.selection.main.from, state.selection.main.to), 'scene')
+})
+
+test('pipes wrap a selection and complete symbols without a duplicate closer', () => {
+  const wrapped = type(editor('ready', { anchor: 0, head: 5 }), '|')
+  assert.equal(wrapped.sliceDoc(), '|ready|')
+  const symbol = type(editor(), 'state:symbol = |ready|')
+  assert.equal(symbol.sliceDoc(), 'state:symbol = |ready|')
+  assert.equal(symbol.selection.main.head, symbol.doc.length)
 })

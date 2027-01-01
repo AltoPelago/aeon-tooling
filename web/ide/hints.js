@@ -1,4 +1,5 @@
-import { insertCompletionText, pickedCompletion } from '@codemirror/autocomplete'
+import { insertBracket, insertCompletionText, pickedCompletion, snippet } from '@codemirror/autocomplete'
+import { sansaSuggestions } from './sansa.js'
 import { local } from './grammar.js'
 import { node, types } from './datatypes.js'
 
@@ -6,15 +7,23 @@ export { types }
 
 const prose = types.get('prose')
 
+const version = '^1.0'
 const headers = [
   ['aeon', 'aeon = {\n  profile = "aeon.gp.profile.v1"\n}'],
   ['profile', 'profile = "aeon.gp.profile.v1"'],
-  ['mode', 'mode = |strict|']
+  ['mode', 'mode = '],
+  ['version', 'version = ' + version]
 ]
+
+const modes = ['|transport|', '|custom|', '|strict|']
 
 export function hint(line, symbol) {
   if (local && (symbol?.type === 'prose' || /=\s*>`/.test(line)))
     return ['Prose', prose[0], 'brief:prose = ' + prose[1]]
+  if (local && /^\s*:version\b/.test(line))
+    return ['Document version', 'Prefix the version number with a caret.', ':version = ' + version]
+  if (local && /^\s*:mode\s*=/.test(line))
+    return ['Document mode', 'Choose how the compiler checks bindings. Available modes are ' + modes.join(', ') + '.', ':mode = |strict|']
   if (local && (symbol?.header || /^\s*:/.test(line)))
     return ['Document header', 'Place header fields before the body. Use :aeon to group them or prefix individual fields with a colon.', ':' + headers[0][1]]
   if (/^\s*\/\//.test(line)) return ['Line comment', 'Use two slashes for a note that runs to the end of the line.', '// A short note']
@@ -29,9 +38,54 @@ export function hint(line, symbol) {
   return ['Typed bindings', 'Add a colon after a key to declare its type. The compiler checks the assigned value.', 'name:string = "Aurora"']
 }
 
+export const datatypePattern = /:([\w<>]*)$/
 export const referencePattern = /~>?([\w.-]*)$/
 
-export function suggestions(before, analysis, explicit, position) {
+const emptyValues = {
+  string: '""', symbol: '||', prose: '>``', trimtick: '>``',
+  object: '{}', obj: '{}', envelope: '{}', o: '{}',
+  list: '[]', 'list<string>': '[]', 'list<number>': '[]', tuple: '()', triple: '()'
+}
+
+// Insert delimiters through CodeMirror so typing the closer steps over it.
+function pairedAssignment(lead, value) {
+  return (view, option, from, to) => {
+    const intro = view.state.update({
+      ...insertCompletionText(view.state, lead + value.slice(0, -2), from, to),
+      annotations: pickedCompletion.of(option)
+    })
+    const pair = insertBracket(intro.state, value.at(-2))
+    if (pair) view.dispatch([intro, pair])
+    else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1))(view, option, from, to)
+  }
+}
+
+function assignments(type, spaced) {
+  const lead = spaced ? '= ' : ' = '
+  const empty = emptyValues[type]
+  const examples = types.get(type).slice(1)
+  // Offer each distinct literal prefix once. Keep the full examples for
+  // the next completion, including both SANSA address forms.
+  const sigils = new Set(examples.map(value => value[0]).filter(char => '!$?&#%^'.includes(char)))
+  const values = empty ? [empty] : sigils.size ? [...sigils] : examples
+  const options = values.map(value => ({
+    label: '= ' + value, type: 'snippet', boost: value === '$' ? 30 : 20,
+    continueCompletion: sigils.has(value),
+    apply: empty ? pairedAssignment(lead, value)
+      : sigils.has(value) ? snippet(lead + value + '${}')
+      : snippet(lead + '${1:' + value + '}')
+  }))
+  // An exact match may still be the start of a longer type, e.g. int32.
+  if (!spaced) {
+    for (const [label, [info, detail]] of types) {
+      if (label !== type && label.startsWith(type))
+        options.push({ label, info, detail, type: 'type', apply: label.slice(type.length), continueCompletion: true })
+    }
+  }
+  return { prefix: '', options }
+}
+
+export function suggestions(before, analysis, explicit, position, after = '') {
   // Avoid offering completions in a quoted value or after an inline comment.
   // Scan once. A failed quoted match must not retry every escaped delimiter.
   let quote = ''
@@ -44,10 +98,37 @@ export function suggestions(before, analysis, explicit, position) {
     else if (char === '/' && before[i + 1] === '/') return
   }
   if (quote) return
+  const address = sansaSuggestions(analysis.sansa, position, after)
+  if (address) return address
   const header = local && before.match(/^\s*:([\w-]*)$/)
   if (header) return {
     prefix: header[1],
-    options: headers.map(([label, apply]) => ({ label, apply, detail: 'header', type: 'snippet' }))
+    options: headers.map(([label, apply]) => ({
+      label, apply: /^\s*=/.test(after) ? label : apply,
+      detail: 'header', type: 'snippet', continueCompletion: label === 'mode'
+    }))
+  }
+  const versionValue = local && before.match(/^\s*:version\s*=\s*(\^?[\d.]*)$/)
+  if (versionValue && !after.trim()) return {
+    prefix: versionValue[1], options: [{ label: version, type: 'constant' }]
+  }
+  const mode = local && before.match(/^\s*:mode\s*=\s*(\|?\w*)$/)
+  if (mode) {
+    const prefix = mode[1]
+    // Replace a closing pipe inserted by the editor along with the prefix.
+    const paired = prefix.startsWith('|') && after.startsWith('|')
+    return {
+      prefix,
+      options: modes.map((label, i) => ({
+        label, type: 'constant', boost: modes.length - i,
+        apply: paired ? (view, option, from, to) => {
+          view.dispatch({
+            ...insertCompletionText(view.state, label, from, to + 1),
+            annotations: pickedCompletion.of(option)
+          })
+        } : label
+      }))
+    }
   }
   if (/=\s*>$/.test(before)) return {
     prefix: '>', options: [{ label: prose[1], type: 'constant', detail: 'prose' }]
@@ -76,18 +157,27 @@ export function suggestions(before, analysis, explicit, position) {
     prefix: tag[1],
     options: [{ label: node[0], type: 'type', info: node[1], detail: node[2] }]
   }
-  const typed = before.match(/:([\w<>]*)$/)
-  if (typed) return {
+  const trimmed = before.trimEnd()
+  const typed = trimmed.match(datatypePattern)
+  const spaced = before.length - trimmed.length
+  const startAssignment = /^\s*(?:$|[,}\])]|\/\/)/.test(after)
+  if (typed && startAssignment && types.has(typed[1]) &&
+      (!analysis.assignmentSites || analysis.assignmentSites.has(position - spaced))) {
+    return assignments(typed[1], spaced > 0)
+  }
+  if (typed && !spaced) return {
     prefix: typed[1],
-    options: [...types].map(([label, [info, detail]]) => ({ label, type: 'type', info, detail }))
+    options: [...types].map(([label, [info, detail]]) => ({ label, type: 'type', info, detail, continueCompletion: startAssignment }))
   }
   const equals = before.lastIndexOf('=')
   const value = equals < 0 ? null : before.slice(equals + 1).match(/^\s*([!$?&#%|^]?[\w-]*)$/)
   if (value) {
     const type = before.slice(0, equals).trimEnd().match(/:([\w<>]+)$/)?.[1]
-    const choices = types.has(type) ? types.get(type).slice(1) : ['true', 'false', 'on', 'off']
-    if (/^[^\w-]/.test(value[1]) && !choices.some(choice => choice.startsWith(value[1][0]))) return
-    return { prefix: value[1], options: choices.map(label => ({ label, type: 'constant' })) }
+    if (value[1].startsWith('|') && after.startsWith('|')) return
+    let choices = types.has(type) ? types.get(type).slice(1) : ['true', 'false', 'on', 'off']
+    if (/^[^\w-]/.test(value[1])) choices = choices.filter(choice => choice.startsWith(value[1][0]))
+    if (!choices.length) return
+    return { prefix: value[1], options: choices.map(label => ({ label, type: 'constant', boost: label.startsWith('$') ? 10 : 0 })) }
   }
   if (explicit && /^\s*[\w-]*$/.test(before)) return {
     prefix: before.trimStart(),

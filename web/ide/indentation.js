@@ -109,7 +109,7 @@ export const attributes = EditorView.inputHandler.of(insertAttributes)
 
 export const aeonPairs = EditorState.languageData.of(() => [{
   closeBrackets: {
-    brackets: ['{', '[', '(', '<', '"', "'", '`'],
+    brackets: ['{', '[', '(', '<', '"', "'", '`', '|'],
     before: ')]}:;>,='
   }
 }])
