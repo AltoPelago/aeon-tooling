@@ -1,6 +1,19 @@
+import { checkMove } from './checks/move.mjs'
+import { planMove } from './move-plan.js'
+import { checkBreadcrumbs } from './checks/breadcrumbs.mjs'
+import { checkSelection } from './checks/selection.mjs'
+import { selectionIndex } from './selection-index.js'
+import { checkFormat } from './checks/format.mjs'
+import { planFormat } from './format-plan.js'
+import { checkQuickFixes } from './checks/quick-fixes.mjs'
+import { verifiedFixes } from './quick-fix-plan.js'
+import { checkRename } from './checks/rename.mjs'
+import { planRename } from './rename-plan.js'
+import { checkHover } from './checks/hover.mjs'
 import { checkSansa } from './checks/sansa.mjs'
+import { checkComments } from './checks/comments.mjs'
 import { checkNodes } from './checks/nodes.mjs'
-import { checkDatatypes } from './checks/datatypes.mjs'
+import { checkBindingActions, checkDatatypes } from './checks/datatypes.mjs'
 import { checkReferences } from './checks/references.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -68,8 +81,17 @@ test('long whitespace and escaped quotes preserve completion context', () => {
 })
 
 checkReferences(analyze, suggestions)
+checkHover(analyze)
+checkBreadcrumbs(analyze)
+checkMove(planMove)
+checkSelection(selectionIndex)
+checkFormat(planFormat)
+checkRename(planRename)
+checkQuickFixes(analyze, verifiedFixes)
 checkSansa(analyze, suggestions)
+checkComments(analyze, suggestions)
 checkNodes(analyze, suggestions)
+checkBindingActions(analyze, suggestions)
 checkDatatypes(analyze, suggestions, hint, false)
 
 test('published path ranges include spaced steps but never consume embedded comments', () => {
@@ -84,4 +106,20 @@ test('published path ranges include spaced steps but never consume embedded comm
     assert.deepEqual(commented.diagnostics, [])
     assert.equal(commented.ranges.has(before.length), false)
   }
+})
+
+test('untyped timestamps share the current instant and refresh when reopened', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-02T08:12:00.987Z') })
+  const doc = 'a = '
+  const labels = () => suggestions(doc, analyze(doc), false, doc.length).options.map(o => o.label)
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const localTime = new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short', timeStyle: 'medium', timeZone: zone
+  }).format(new Date()).replace(' ', 'T')
+  const values = labels().slice(-2)
+  assert.deepEqual(values, ['2027-01-02T08:12:00Z', localTime + '&' + zone])
+  for (const value of values) assert.deepEqual(analyze(doc + value).diagnostics, [])
+  t.mock.timers.tick(1000)
+  assert.equal(labels().at(-2), '2027-01-02T08:12:01Z')
+  assert.deepEqual(suggestions('a:toggle = ', []).options.map(o => o.label), ['on', 'off', 'yes', 'no'])
 })

@@ -15,9 +15,10 @@ export class DocumentTabs {
   items = []
   active = null
 
-  constructor(view, extensions) {
-    this.view = view
-    this.extensions = extensions
+  constructor(editor) {
+    this.editor = editor
+    this.view = editor.view
+    this.extensions = editor.extensions
   }
 
   add(name, doc = '', anchor = 0) {
@@ -88,7 +89,7 @@ export class DocumentTabs {
       this.active.scrollLeft = this.view.scrollDOM.scrollLeft
     }
     this.active = tab
-    this.view.setState(tab.state)
+    this.editor.setState(tab.state)
     if (tab.scroll) this.view.dispatch({ effects: tab.scroll })
     else this.view.scrollDOM.scrollTo(tab.scrollLeft ?? 0, tab.scrollTop ?? 0)
   }

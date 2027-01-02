@@ -1,8 +1,84 @@
+import { groupAt, navigation, setNavigation } from '../navigation.js'
+import { EditorView } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 export function checkReferences(analyze, suggestions) {
+  function lookup(doc) {
+    const { navigation, diagnostics } = analyze(doc)
+    assert.deepEqual(diagnostics, [])
+    const hits = structuredClone(navigation)
+    return offset => groupAt(hits, offset)
+  }
+
+  test('navigation groups direct clone and pointer uses by exact key across nested paths', () => {
+    const doc = 'a = { name = "🌍" }\nb = { name = 2 }\nx = ~a.name\ny = ~>a.name\nz = ~b.name\nc = ~x'
+    const at = lookup(doc)
+    const name = at(doc.indexOf('name'))
+    assert.equal(name.path, '$.a.name')
+    assert.deepEqual(name.references.map(r => [r.kind, doc.slice(r.from, r.to)]),
+      [['clone', '~a.name'], ['pointer', '~>a.name']])
+    assert.equal(at(doc.indexOf('~a')), name)
+    assert.equal(at(doc.indexOf('~>a') + '~>a.name'.length), name)
+    assert.equal(at(doc.indexOf('~b')).path, '$.b.name')
+    assert.equal(at(doc.indexOf('~x')).path, '$.x')
+    assert.equal(at(doc.indexOf('🌍')), null)
+  })
+
+  test('quoted keys, list positions, metadata declarations and references keep precise source offsets', () => {
+    const doc = [
+      'group = { "full name" = "Ada" }', 'items = [{ x = 3 }, { x = 4 }]',
+      'entry@{ref = ~items[1].x} = 1', 'a = ~group.["full name"]',
+      'b = ~>entry.@.ref', 'c = ~items[0]', 'd = [~items[0].x, ~items[1].x]'
+    ].join('\n')
+    const at = lookup(doc)
+    function target(text, expected, count) {
+      const group = at(doc.indexOf(text))
+      assert.equal(group.definition.from, doc.indexOf(expected))
+      assert.equal(group.references.length, count)
+    }
+    target('~group', '"full name"', 1)
+    target('~items[1]', 'x = 4', 2)
+    target('~items[0].x', 'x = 3', 1)
+    target('~items[0]', '{ x = 3', 1)
+    target('~>entry', 'ref =', 1)
+  })
+
+  test('literal lookalikes, SANSA values and gaps inside reference paths are not uses', () => {
+    const doc = 'a = 1\ns = "~a"\np = $.a\n// ~a\nx = ~ /* note */ a'
+    const at = lookup(doc)
+    assert.equal(at(0).references.length, 1)
+    for (const offset of [doc.indexOf('~a'), doc.indexOf('$.a'), doc.lastIndexOf('~a'), doc.indexOf('note')]) {
+      assert.equal(at(offset), null)
+    }
+    assert.equal(at(doc.length), at(0))
+  })
+
+  test('unresolved, self and forward references never invent navigation targets', () => {
+    for (const doc of ['a = ~missing', 'a = ~a', 'a = ~b\nb = 1']) {
+      assert.equal(groupAt(analyze(doc).navigation, doc.indexOf('~')), null)
+    }
+  })
+
+  test('highlights follow the cursor and clear synchronously on edits', () => {
+    const doc = 'a = 1\nb = ~a\nc = ~>a'
+    let state = EditorState.create({ doc, extensions: navigation().extensions })
+    function marks(spec) {
+      state = state.update(spec).state
+      const found = []
+      for (const set of state.facet(EditorView.decorations)) {
+        if (typeof set === 'function') continue
+        for (const it = set.iter(); it.value; it.next()) found.push(state.sliceDoc(it.from, it.to))
+      }
+      return found
+    }
+    assert.deepEqual(marks({ effects: setNavigation.of(analyze(doc).navigation) }), ['a', '~a', '~>a'])
+    assert.deepEqual(marks({ selection: { anchor: doc.indexOf('b') } }), [])
+    assert.deepEqual(marks({ selection: { anchor: doc.length } }), ['a', '~a', '~>a'])
+    assert.deepEqual(marks({ changes: { from: 0, insert: 'x' } }), [])
+  })
+
   function complete(before, after = '') {
     const result = analyze(before + after)
     return suggestions(before.split('\n').at(-1), result, false, before.length)

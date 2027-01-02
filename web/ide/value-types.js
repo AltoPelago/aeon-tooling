@@ -97,6 +97,9 @@ export function valueTypes(source, tokens, colons) {
 
 export function inferredType(index, name, offset) {
   if (types.has(name)) return name
+  // Generic arguments and qualifiers do not change the container delimiters.
+  const container = /^(list|tuple|triple)(?:<.+>|\[.+\]|<.+>\[[^\]]+\])$/.exec(name)
+  if (container) return container[1]
   let inferred
   for (const [value, use] of index?.custom.get(name)?.uses ?? []) {
     if (use.first >= offset) continue
@@ -119,4 +122,10 @@ export function matchingTypes(index, offset) {
     } else if (first < offset) labels.push(name)
   }
   return { labels, start: site?.start, end: site?.end }
+}
+
+// Only recommend a datatype backed by a known literal, never the fallback
+// completion menu for an incomplete or unrecognised expression.
+export function literalType(site) {
+  return site?.labels?.[0] ?? byKind.get(site?.value)?.[0]
 }

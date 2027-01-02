@@ -70,13 +70,42 @@ export const folding = [
   })
 ]
 
+// CodeMirror's built-in Escape window expires after two seconds. Give
+// keyboard users as long as they need, even when a menu consumes Escape.
+export function tabNavigation() {
+  let armed = false
+  function reset(view) {
+    if (armed) view.setTabFocusMode(false)
+    armed = false
+  }
+  return EditorView.domEventObservers({
+    keydown(event, view) {
+      if (event.isComposing) return
+      if (event.key === 'Escape') {
+        armed = true
+        view.setTabFocusMode(true)
+        view.dispatch({ effects: EditorView.announce.of('Tab or Shift+Tab now moves focus out of the editor.') })
+      } else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+        reset(view)
+      }
+    },
+    pointerdown(_event, view) { reset(view) },
+    blur(_event, view) { reset(view) }
+  })
+}
+
 // Use individual CodeMirror extensions so the asynchronous gutter replaces
 // the default one and the editor keeps its standard keyboard controls.
-export const editorSetup = [
-  lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(),
+export const lineNumberExtensions = lineNumbers()
+export const activeLineExtensions = [highlightActiveLineGutter(), highlightActiveLine()]
+export const pairExtensions = [closeBrackets(), keymap.of(closeBracketsKeymap)]
+export const coreSetup = [
+  highlightSpecialChars(), history(),
   folding, drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true),
-  indentOnInput(), pairMatching, closeBrackets(), rectangularSelection(),
-  crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
-  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap,
+  indentOnInput(), pairMatching, rectangularSelection(),
+  crosshairCursor(), highlightSelectionMatches(),
+  keymap.of([...defaultKeymap, ...searchKeymap,
     ...historyKeymap, ...foldKeymap, ...completionKeymap, ...lintKeymap])
 ]
+
+export const editorSetup = [lineNumberExtensions, activeLineExtensions, pairExtensions, coreSetup]

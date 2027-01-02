@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { keymap } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
 import { indentOnInput } from '@codemirror/language'
 import { indentLess, insertNewlineAndIndent } from '@codemirror/commands'
@@ -35,6 +36,23 @@ function enter(source) {
   const pos = state.selection.main.head
   return state.sliceDoc(0, pos) + '|' + state.sliceDoc(pos)
 }
+
+test('Shift-Enter opens an indented line below without moving the suffix', () => {
+  for (const [input, expected] of [
+    ['a = {\n  b = "text|"\n}', 'a = {\n  b = "text"\n  |\n}'],
+    ['  b = "te|xt" // note', '  b = "text" // note\n  |'],
+    ['a = [1, |2]', 'a = [1, 2]\n|'],
+    ['a = {|', 'a = {\n  |']
+  ]) {
+    let state = EditorState.create({
+      doc: input.replace('|', ''), selection: { anchor: input.indexOf('|') }, extensions: indentation
+    })
+    const binding = state.facet(keymap).flat().find(b => b.key === 'Enter')
+    assert.ok(binding.shift({ state, dispatch: tr => { state = tr.state } }))
+    const pos = state.selection.main.head
+    assert.equal(state.sliceDoc(0, pos) + '|' + state.sliceDoc(pos), expected)
+  }
+})
 
 test('Enter opens indented object and list bodies with aligned closing delimiters', () => {
   assert.equal(enter('obj = {|}'), 'obj = {\n  |\n}')

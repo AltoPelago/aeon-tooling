@@ -17,7 +17,7 @@ function workspace() {
       if (spec.effects?.is?.(scroll)) view.top = spec.effects.value
     }
   }
-  return new DocumentTabs(view, editorSetup)
+  return new DocumentTabs({ view, extensions: editorSetup, setState: state => view.setState(state) })
 }
 
 test('same-name tabs keep separate edits, history, cursors, folds and scroll targets', () => {

@@ -11,7 +11,17 @@ export default defineConfig(async ({ mode }) => {
   const alias = { '@altopelago/cassette/core': existsSync(core) ? core : fileURLToPath(new URL('./cassette-unavailable.js', import.meta.url)) }
   const allow = [process.cwd()]
   if (existsSync(core)) allow.push(dist)
-  const config = { resolve: { alias }, server: { fs: { allow } } }
+  const andRoot = resolve(process.env.AND_ROOT || fileURLToPath(new URL('../../../and-core/', import.meta.url)))
+  const andEntry = join(andRoot, 'index.mjs')
+  if (!existsSync(andEntry) && process.env.AND_ROOT) throw Error('Missing ' + andEntry)
+  alias['and-core'] = existsSync(andEntry) ? andEntry : fileURLToPath(new URL('./and-unavailable.js', import.meta.url))
+  if (existsSync(andEntry)) allow.push(andEntry, join(andRoot, 'implementations'))
+  // Load the parser alongside the editor so the first shortcut is synchronous.
+  const codeSplitting = { groups: [{ name: 'and-core', test: id => id.startsWith(andRoot + '/') }] }
+  const config = {
+    resolve: { alias }, server: { fs: { allow } },
+    build: { rolldownOptions: { output: { codeSplitting } } }
+  }
   if (mode !== 'header-prose') return config
   const root = resolve(process.env.AEON_ROOT || fileURLToPath(new URL('../../../aeon/', import.meta.url)))
   const packages = join(root, 'implementations/typescript/packages')

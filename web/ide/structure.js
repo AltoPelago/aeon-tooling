@@ -34,12 +34,57 @@ export function walkPairs(source, tokens, onPair, visit) {
 
 export function structureRanges(source, tokens, errors) {
   const folds = new Map(), pairs = new Map(), nodeTags = new Map(), colons = new Map()
+  const nodeNames = new Map(), tagCounts = new Map()
+  const bindingHeads = new Map()
+  const blocks = new Map(), attributeSites = []
+  const attributeCounts = new Map()
+  // Only visit direct members of a node's own @{...}. The delimiter stack
+  // keeps nested objects, selectors and metadata on other keys separate.
+  function attributeEntry(block, i, parent, boundary) {
+    const token = tokens[i], previous = tokens[i - 1]
+    if (token.type === 'Equals' && block.key) {
+      const { value, span } = block.key
+      const label = source.slice(span.start.offset, span.end.offset)
+      const entry = block.counts.get(value)
+      if (entry) entry.count++
+      else block.counts.set(value, { label, count: 1 })
+      block.used.add(value)
+      block.key = null
+      return
+    }
+    if (parent !== i - 1 && !boundary) return
+    const key = keyTypes.has(token.type)
+    block.key = key ? token : null
+    if (token.type === 'LeftAngle' && keyTypes.has(tokens[i + 1]?.type))
+      block.used.add(tokens[i + 1].value)
+    if (!key && !['RightBrace', 'EOF', 'Comma', 'RightAngle'].includes(token.type)) return
+    const start = token.span.start.offset
+    const gap = source.slice(previous.span.end.offset, start)
+    const trivia = gap.trimEnd()
+    if (trivia && !trivia.endsWith('*/') && !gap.slice(trivia.length).includes('\n')) return
+    const from = previous.span.end.offset + trivia.length
+    const end = key ? token.span.end.offset : start
+    attributeSites.push({ from, start, end, block })
+  }
   let header = local
   function visit(i, parent) {
     const token = tokens[i], previous = tokens[i - 1]
     const newLine = !previous || previous.span.end.line < token.span.start.line
     const boundary = !previous || previous.type === 'Comma' ||
       (newLine && !['Equals', 'Colon', 'At'].includes(previous.type))
+    // Only named bindings can take this sequence. A tag, a list item and
+    // a value can all have the same spelling as a key.
+    const containerType = tokens[parent]?.type
+    if ((parent === undefined || containerType === 'LeftBrace') &&
+        (boundary || parent === i - 1) && keyTypes.has(token.type) &&
+        source[token.span.start.offset] !== '`') {
+      bindingHeads.set(token.span.end.offset, 'key')
+      const id = tokens[i + 1]
+      if (id?.type === 'StructuralIdentity')
+        bindingHeads.set(id.span.end.offset, 'identity')
+    }
+    const block = blocks.get(parent)
+    if (block) attributeEntry(block, i, parent, boundary)
     if (parent === undefined && header && boundary) {
       if (token.type === 'Colon') {
         colons.set(token.span.start.offset, 'header')
@@ -54,23 +99,35 @@ export function structureRanges(source, tokens, errors) {
     if (token.type === 'LeftAngle' && tokens[parent]?.type !== 'LeftAngle' &&
         isNode(tokens, i) && tokens[i - 2]?.type !== 'Colon') {
       const tag = tokens[i + 1]
+      const from = token.span.end.offset
+      if (['RightAngle', 'EOF', 'Comma', 'RightBracket', 'RightParen', 'RightBrace'].includes(tag?.type)) {
+        nodeTags.set(from, { empty: true, from, close: tag.type === 'RightAngle' ? tag.span.end.offset : null })
+        return
+      }
       if (!keyTypes.has(tag?.type) || source[tag.span.start.offset] === '`') return
+      // Keep the source spelling so quoted and escaped tags remain valid.
+      const name = source.slice(tag.span.start.offset, tag.span.end.offset)
+      nodeNames.set(i, name)
       const head = tokens[i + 2]?.type === 'StructuralIdentity' ? i + 2 : i + 1
       const end = tokens[head].span.end, next = tokens[head + 1]
-      if (next.type === 'RightAngle') nodeTags.set(end.offset, { close: next.span.end.offset })
+      if (next.type === 'At' && tokens[head + 2]?.type === 'LeftBrace') {
+        if (!attributeCounts.has(tag.value)) attributeCounts.set(tag.value, new Map())
+        blocks.set(head + 2, { counts: attributeCounts.get(tag.value), used: new Set() })
+      }
+      const site = head === i + 1 ? { from: tag.span.start.offset, name } : {}
+      if (next.type === 'RightAngle') nodeTags.set(end.offset, { ...site, close: next.span.end.offset })
       else if (next.type === 'LeftParen' || next.type === 'Colon')
         nodeTags.set(end.offset, { attributesOnly: true })
       else if (['EOF', 'Comma', 'RightBracket', 'RightParen', 'RightBrace'].includes(next.type) ||
           (next.span.start.line > end.line && !['At', 'StructuralIdentity'].includes(next.type)))
-        nodeTags.set(end.offset, { close: null })
+        nodeTags.set(end.offset, { ...site, close: null })
     }
     if (token.type !== 'Colon') return
-    const container = tokens[parent]?.type
     const named = previous && !newLine && (keyTypes.has(previous.type) ||
       previous.type === 'StructuralIdentity' || previous.type === 'RightBrace')
-    const anonymous = (container === 'LeftBracket' || container === 'LeftParen') &&
+    const anonymous = (containerType === 'LeftBracket' || containerType === 'LeftParen') &&
       (boundary || parent === i - 1 || previous.type === 'StructuralIdentity' || previous.type === 'RightBrace')
-    if (container === 'LeftAngle' && isNode(tokens, parent))
+    if (containerType === 'LeftAngle' && isNode(tokens, parent))
       colons.set(token.span.start.offset, 'node')
     else if (anonymous || named) colons.set(token.span.start.offset, 'type')
   }
@@ -84,8 +141,13 @@ export function structureRanges(source, tokens, errors) {
       folds.set(line, { from, to })
   }
   walkPairs(source, tokens, (start, end) => {
+    const name = nodeNames.get(start)
+    if (name) tagCounts.set(name, (tagCounts.get(name) ?? 0) + 1)
     const open = tokens[start], close = tokens[end]
     pair(open.span.start.offset, close.span.start.offset)
+    if (open.type === 'LeftBrace' && tokens[start - 1]?.type === 'At' &&
+        bindingHeads.has(tokens[start - 2]?.span.end.offset))
+      bindingHeads.set(close.span.end.offset, 'attributes')
     const line = open.span.start.line
     if (line === close.span.start.line || open.type === 'LeftParen') return
     let from = open.span.end.offset
@@ -113,11 +175,12 @@ export function structureRanges(source, tokens, errors) {
     const { start, end } = error.span
     if (source.slice(start.offset, end.offset) === empty) pair(start.offset, end.offset - 1)
   }
-  return { folds, pairs, nodeTags, colons }
+  for (const block of blocks.values()) delete block.key
+  return { folds, pairs, nodeTags, tagCounts, attributeSites, bindingHeads, colons }
 }
 
 // SANSA selectors and their quoted payloads share a single lexer token.
-function selectorPairs(source, from, to, pair) {
+export function selectorPairs(source, from, to, pair) {
   let quote, angle
   for (let i = from; i < to; i++) {
     if (quote !== undefined) {
