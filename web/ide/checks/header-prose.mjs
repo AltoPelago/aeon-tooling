@@ -1,8 +1,17 @@
+import { checkMove } from './move.mjs'
+import { checkBreadcrumbs } from './breadcrumbs.mjs'
+import { checkSelection } from './selection.mjs'
+import { checkFormat } from './format.mjs'
+import { checkQuickFixes } from './quick-fixes.mjs'
+import { checkRename } from './rename.mjs'
+import { checkHover } from './hover.mjs'
 import { EditorState } from '@codemirror/state'
 import { insertCompletionText } from '@codemirror/autocomplete'
 import { checkSansa } from './sansa.mjs'
+import { checkAndComments } from './and-comments.mjs'
+import { checkComments } from './comments.mjs'
 import { checkNodes } from './nodes.mjs'
-import { checkDatatypes } from './datatypes.mjs'
+import { checkBindingActions, checkDatatypes } from './datatypes.mjs'
 import { checkReferences } from './references.mjs'
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,6 +25,12 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true }
 })
 after(() => server.close())
+const { parseAnd } = await server.ssrLoadModule('and-core')
+const { verifiedFixes } = await server.ssrLoadModule('/quick-fix-plan.js')
+const { selectionIndex } = await server.ssrLoadModule('/selection-index.js')
+const { planMove } = await server.ssrLoadModule('/move-plan.js')
+const { planFormat } = await server.ssrLoadModule('/format-plan.js')
+const { planRename } = await server.ssrLoadModule('/rename-plan.js')
 const { analyze } = await server.ssrLoadModule('/analysis.js')
 const { hint, suggestions } = await server.ssrLoadModule('/hints.js')
 
@@ -52,10 +67,9 @@ test('header and prose completions produce compilable documents', () => {
   assert.deepEqual(options.map(o => o.label), ['aeon', 'profile', 'mode', 'version'])
   for (const option of options.filter(o => !o.continueCompletion)) assert.deepEqual(analyze(':' + option.apply).diagnostics, [])
   assert.ok(suggestions('x:', []).options.some(o => o.label === 'prose'))
-  for (const before of ['x:prose = ', 'x = >']) {
-    const { prefix, options } = suggestions(before, [])
-    assert.deepEqual(analyze(before.slice(0, before.length - prefix.length) + options[0].label).diagnostics, [])
-  }
+  assert.equal(suggestions('x = >', []), undefined)
+  const before = 'x:prose = '
+  assert.deepEqual(analyze(before + suggestions(before, []).options[0].label).diagnostics, [])
 })
 
 test('version header inserts ^1.0 and preserves an existing assignment', () => {
@@ -85,7 +99,7 @@ test('mode header opens a second menu and each choice produces a valid header', 
     }
   }
   assert.equal(suggestions(':mode = |strict|', []), undefined)
-  assert.equal(suggestions('mode = ', []).options[0].label, 'true')
+  assert.equal(suggestions('mode = ', []).options[0].label, '""')
 })
 
 test('partial reference suggestions never mask a compiler failure', () => {
@@ -107,8 +121,44 @@ test('references recover after an empty result, including with a trailing newlin
 })
 
 checkReferences(analyze, suggestions)
+checkHover(analyze)
+checkBreadcrumbs(analyze, true)
+checkMove(planMove, true)
+checkSelection(selectionIndex, true)
+checkFormat(planFormat)
+checkRename(planRename)
+checkQuickFixes(analyze, verifiedFixes)
+
+test('header and strict mode fixes preserve nested bindings', () => {
+  const doc = ':mode = |strict|\nobj = {n = 1, foo = [true, false]}'
+  const analysis = analyze(doc)
+  assert.deepEqual(analysis.diagnostics.map((_, i) => verifiedFixes(doc, analysis, i)[0].insert),
+    [':object', ':number', ':list'])
+  const header = ':mode = strict\nx:number = 1'
+  assert.equal(verifiedFixes(header, analyze(header), 0)[0].insert, '|strict|')
+})
+
+test('rename keeps headers and prose literal', () => {
+  const doc = ':profile = "aeon.gp.profile.v1"\nprofile = 2\ntext = >`~profile`\ncopy = ~profile'
+  assert.equal(planRename(doc, 3, 'other').ok, false)
+  const result = planRename(doc, doc.lastIndexOf('profile'), 'other')
+  assert.equal(result.ok, true, result.message)
+  assert.equal(EditorState.create({ doc }).update({ changes: result.changes }).state.sliceDoc(),
+    ':profile = "aeon.gp.profile.v1"\nother = 2\ntext = >`~profile`\ncopy = ~other')
+})
+
+test('header hovers keep their own namespace alongside body keys', () => {
+  const doc = ':profile = "aeon.gp.profile.v1"\nprofile = 42'
+  const { diagnostics, hovers } = analyze(doc)
+  assert.deepEqual(diagnostics, [])
+  assert.deepEqual(hovers.filter(h => h.kind === 'key' && doc.slice(h.from, h.to) === 'profile')
+    .map(h => h.group.path), [':profile', '$.profile'])
+})
 checkSansa(analyze, suggestions)
+checkAndComments(analyze, parseAnd)
+checkComments(analyze, suggestions)
 checkNodes(analyze, suggestions)
+checkBindingActions(analyze, suggestions)
 checkDatatypes(analyze, suggestions, hint, true)
 
 test('multiline prose cannot trigger a reference menu even with an invalid outline', () => {
@@ -157,4 +207,11 @@ test('header shorthand is limited to the initial header area', () => {
   const before = 'items = [\n  :string'
   const index = analyze(before + ']').valueTypes
   assert.equal(hint('  :string', null, index, before.indexOf('  '))[0], 'string')
+})
+
+test('format preserves header and multiline prose content', () => {
+  const doc = documentExample.replace(':aeon = {', ':aeon={').replace('brief:prose = >', 'brief:prose=>')
+  const result = planFormat(doc)
+  assert.equal(result.ok, true, result.message)
+  assert.equal(EditorState.create({ doc }).update({ changes: result.changes }).state.sliceDoc(), documentExample)
 })

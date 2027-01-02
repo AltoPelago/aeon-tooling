@@ -9,7 +9,9 @@
     "dev:local": "vite --mode header-prose",
     "build:local": "vite build --mode header-prose",
     "test:local": "node --test checks/header-prose.mjs",
-    "test:cassette": "node --test checks/cassette.mjs"
+    "test:cassette": "node --test checks/cassette.mjs",
+    "build:editor": "vite build --config vite.editor.config.js",
+    "test:browser": "node checks/browser.mjs"
   },
   "dependencies": {
     "@altopelago/aeon-aes": "0.21.0",
@@ -27,5 +29,8 @@
     "@codemirror/view": "6.44.5",
     "lucide": "1.98.0",
     "vite": "8.4.6"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
   }
 }

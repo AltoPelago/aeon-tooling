@@ -1,3 +1,7 @@
+import { describe } from './hover-index.js'
+import { breadcrumbIndex } from './breadcrumb-index.js'
+import { quickFixCandidates } from './quick-fix-plan.js'
+import { navigationIndex } from './navigation-index.js'
 import { valueTypes } from './value-types.js'
 import { parseAddress } from '@altopelago/sansa'
 import { tokenize } from '@altopelago/aeon-lexer'
@@ -7,7 +11,7 @@ import { compile } from '@altopelago/aeon-core'
 import { highlightAeon } from '@altopelago/aeon-highlight'
 
 import { structureRanges } from './structure.js'
-import { grammar, local } from './grammar.js'
+import { grammar, local, docCommentRange, groupDocComments } from './grammar.js'
 
 // Convert the highlighter's escaped spans to source offsets without injecting HTML.
 export function marks(source) {
@@ -217,7 +221,25 @@ export function analyze(source) {
     from: event.span.start.offset,
     to: event.span.end.offset
   }))
-  const { tokens, errors: lexerErrors } = tokenize(source, grammar)
+  const { tokens: all, errors: lexerErrors } = tokenize(source, { ...grammar, includeComments: true })
+  const commentStarts = new Map(), docComments = []
+  const tokens = []
+  for (const token of all) {
+    const line = token.type === 'LineComment'
+    const site = docCommentRange(token)
+    if (site) docComments.push(site)
+    if (!line && token.type !== 'BlockComment') tokens.push(token)
+    const slash = token.type === 'Symbol' && token.value === '/'
+    if (!slash && !(line && token.value.startsWith('//'))) continue
+    // Ask the active lexer about the host directive slot, including shebangs.
+    const start = token.span.start
+    const host = start.line <= 2 && start.column <= 2 &&
+      tokenize(source.slice(0, start.offset) + '//!', { ...grammar, includeComments: true })
+        .tokens.at(-2)?.comment?.channel === 'host'
+    const prefix = line ? '//' : '/'
+    commentStarts.set(start.offset + prefix.length, { prefix, host })
+  }
+  groupDocComments(source, docComments)
   const targets = new Map()
   for (const event of events) recordTarget(targets, event.value)
   const recover = errors.length && !exceedsLimit(errors) &&
@@ -225,8 +247,26 @@ export function analyze(source) {
   const references = recover ? recoverReferences(source, tokens, targets) ?? symbols : symbols
   const ranges = referenceRanges(source, tokens, targets)
   const { colons, ...structure } = structureRanges(source, tokens, lexerErrors)
+  const types = valueTypes(source, tokens, colons)
+  const crumbs = breadcrumbIndex(source, tokens, colons, structure.pairs)
+  const navigation = navigationIndex(events, tokens, errors, crumbs)
+  // Some grammar versions suppress events on semantic errors. Use only
+  // original parser spans here, never the repaired text used by completions.
+  if (!events.length && errors.length && !exceedsLimit(errors)) {
+    const { document, errors: issues } = parse(tokens, grammar)
+    if (document && !exceedsLimit(issues)) {
+      const starts = new Map(tokens.map((t, i) => [t.span.start.offset, i]))
+      for (const { binding, path, sourcePlane, span } of resolvePaths(document, { indexedPaths: true }).bindings) {
+        const key = sourcePlane === 'header' ? ':' + binding.key : formatPath(path)
+        crumbs.add(key, binding, binding.value, starts.get(span.start.offset),
+          binding.datatype?.name ?? describe(binding.value).type)
+      }
+    }
+  }
   return {
-    symbols, references, ranges, valueTypes: valueTypes(source, tokens, colons),
+    fixCandidates: quickFixCandidates(source, errors, tokens, types, structure.pairs),
+    ...navigation, breadcrumbs: crumbs.finish(),
+    symbols, references, ranges, commentStarts, docComments, valueTypes: types,
     sansa: sansaSites(source, tokens, events, errors), headers: local ? headerSites(tokens, colons) : undefined,
     ...structure, marks: marks(source),
     diagnostics: [

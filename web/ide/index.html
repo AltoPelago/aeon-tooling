@@ -14,9 +14,31 @@
     <button id="new"><i data-lucide="plus"></i>New</button>
     <button id="open"><i data-lucide="folder-open"></i>Open</button>
     <input hidden type="file" multiple id="file" accept=".aeon,text/plain">
+    <button id="format" title="Format selection or entire document" aria-label="Format selection or entire document"><i data-lucide="align-left"></i><span>Format</span></button>
+    <button id="settings" aria-label="Editor settings" title="Editor settings" aria-haspopup="dialog"><i data-lucide="settings"></i></button>
     <button id="download"><i data-lucide="download"></i>Download</button>
   </nav>
 </header>
+<dialog id="preferences" aria-labelledby="preferences-title">
+  <form method="dialog">
+    <div class="settings-head">
+      <h2 id="preferences-title">Editor settings</h2>
+      <button aria-label="Close settings"><i data-lucide="x"></i></button>
+    </div>
+    <label class="theme-choice">Theme
+      <select id="theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+    <div id="capabilities"></div>
+    <div class="settings-actions">
+      <button type="button" id="defaults">Restore defaults</button>
+      <button id="done">Done</button>
+    </div>
+  </form>
+</dialog>
 <main>
   <section id="workspace">
     <div id="toolbar" role="group" aria-label="Open documents"></div>
@@ -30,6 +52,11 @@
         <button class="close"><i data-lucide="x"></i></button>
       </div>
     </template>
+    <div id="structure-bar">
+      <div id="breadcrumbs" role="navigation" aria-label="Breadcrumbs"></div>
+      <button id="move-up" aria-label="Move structure up" title="Move structure up (Cmd/Ctrl+K then ↑)"><i data-lucide="arrow-up"></i></button>
+      <button id="move-down" aria-label="Move structure down" title="Move structure down (Cmd/Ctrl+K then ↓)"><i data-lucide="arrow-down"></i></button>
+    </div>
     <div id="editor"></div>
     <div id="problems">
       <button id="collapse" aria-expanded="true">Problems <b id="count">0</b><i data-lucide="chevron-down"></i></button>

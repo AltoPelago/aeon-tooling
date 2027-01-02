@@ -5,6 +5,15 @@ import { editorSetup } from '../editor-setup.js'
 import { aeonPairs } from '../indentation.js'
 import assert from 'node:assert/strict'
 
+// Symbols and explicit null reasons require content before validation.
+function filled(label) {
+  if (label === '||') return '|ready|'
+  if (label === '!""') return '!"later"'
+  return label
+}
+
+const objectTypes = ['object', 'obj', 'envelope', 'o']
+
 export function checkDatatypes(analyze, suggestions, hint, local) {
   test('offer every reserved datatype in the correct declaration context', () => {
     const names = [
@@ -22,10 +31,44 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     assert.deepEqual(labels('<scene:n'), ['node'])
     assert.deepEqual(labels('ready:bool = '), ['true', 'false'])
     assert.deepEqual(labels('path:sansa = '), ['$.mission.name', '?.name'])
-    assert.deepEqual(labels('when:wtc = '), ['2026-09-24T09:30:00Z&Australia/Sydney', '2026-09-24T09:30:00&local'])
     assert.equal(suggestions('path:sansa = $', []).prefix, '$')
     assert.equal(suggestions('path:sansa = ?', []).prefix, '?')
     assert.deepEqual(labels('name:st').sort(), names)
+  })
+
+  test('datetime and WTC assignments use the same current values as untyped bindings', t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-02T08:12:00Z') })
+    const labels = doc => suggestions(doc, analyze(doc), false, doc.length).options.map(o => o.label)
+    const [datetime, wtc] = labels('a =').slice(-2)
+    for (const [type, expected] of [
+      ['datetime', [datetime]],
+      ['wtc', [wtc, wtc.split('&')[0] + '&local']]
+    ]) {
+      const key = 'a:' + type
+      assert.deepEqual(labels(key), expected.map(value => '= ' + value))
+      assert.deepEqual(labels(key + ' ='), expected)
+      assert.deepEqual(labels(key + ' = '), expected)
+    }
+    t.mock.timers.tick(1000)
+    assert.deepEqual(labels('a:datetime ='), ['2027-01-02T08:12:01Z'])
+    assert.match(labels('a:wtc =')[0], /:01&/)
+  })
+
+  test('date and time suggestions follow the local clock across midnight', t => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 2, 23, 59, 59).getTime() })
+    const labels = doc => suggestions(doc, analyze(doc), false, doc.length).options.map(o => o.label)
+    function check(date, time) {
+      for (const [type, value] of [['date', date], ['time', time]]) {
+        const key = 'a:' + type
+        assert.equal(labels(key)[0], '= ' + value)
+        assert.deepEqual(labels(key + ' ='), [value])
+        assert.deepEqual(labels(key + ' = '), [value])
+      }
+      assert.equal(labels('a:wtc =')[0].split('&')[0], date + 'T' + time)
+    }
+    check('2027-01-02', '23:59:59')
+    t.mock.timers.tick(1000)
+    check('2027-01-03', '00:00:00')
   })
 
   function choices(before, after) {
@@ -33,6 +76,96 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
     const result = suggestions(before.split('\n').at(-1), analysis, false, before.length, after.split('\n')[0])
     return result.options.map(o => o.label)
   }
+
+  test('inline pair suggestions start empty and let the user type through the closer', () => {
+    const cases = [
+      ['string', '""'], ['string', "''"], ['string', '``'], ['symbol', '||'],
+      ['tuple', '()'], ['triple', '()'], ['tuple<int>', '()'], ['triple<int>', '()'],
+      ['null', '!""'], ['null', '!""', '!']
+    ]
+    if (!local) cases.push(['trimtick', '>``'])
+    for (const [name, label, prefix = ''] of cases) {
+      for (const gap of ['', ' ']) {
+        const start = 'a:' + name + ' =' + gap
+        const doc = start + prefix
+        const pos = doc.length
+        const result = suggestions(doc, analyze(doc), false, pos)
+        const option = result.options.find(o => o.label === label)
+        assert.ok(option, doc + label)
+        if (name === 'string') assert.equal(result.options[0].label, '""')
+        const view = {
+          state: EditorState.create({ doc, selection: { anchor: pos }, extensions: [editorSetup, aeonPairs] }),
+          dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+        }
+        option.apply(view, option, pos - result.prefix.length, pos)
+        const { state } = view
+        assert.equal(state.sliceDoc(), start.trimEnd() + ' ' + label)
+        assert.equal(state.selection.main.head, state.doc.length - 1)
+        const typed = state.update(state.replaceSelection(label === '()' ? '1, 2, 3' : 'test')).state
+        const done = insertBracket(typed, label.at(-1)).state
+        assert.equal(done.sliceDoc(), typed.sliceDoc())
+        assert.equal(done.selection.main.head, done.doc.length)
+        assert.deepEqual(analyze(done.sliceDoc()).diagnostics, [], done.sliceDoc())
+      }
+    }
+  })
+
+  test('list assignments insert an inline pair with an overtypable closing bracket', () => {
+    const catalog = choices('items:', ' = []')
+    assert.deepEqual(catalog, ['list', 'list<string>', 'list<number>'])
+    for (const name of [...catalog, 'list<bool>', 'list<object>', 'list<list<int>>',
+      'list< string >', 'list[3]', 'list<int>[3]', 'Items']) {
+      const prior = name === 'Items' ? 'example:Items = [1]\n' : ''
+      for (const suffix of ['', ' ', '=', ' =', ' = ']) {
+        const line = '  a:' + name + suffix
+        const before = prior + 'outer = {\n' + line
+        const doc = before + '\n}'
+        const pos = before.length
+        const { options } = suggestions(line, analyze(doc), false, pos)
+        const assigned = suffix.includes('=')
+        const option = options[0]
+        assert.equal(option.label, assigned ? '[]' : '= []', line)
+        const view = {
+          state: EditorState.create({ doc, selection: { anchor: pos }, extensions: [editorSetup, aeonPairs] }),
+          dispatch(tr) { this.state = (Array.isArray(tr) ? tr.at(-1) : tr).state }
+        }
+        option.apply(view, option, pos, pos)
+        const prefix = prior + 'outer = {\n  a:' + name + ' = '
+        assert.equal(view.state.sliceDoc(), prefix + '[]\n}', line)
+        assert.equal(view.state.selection.main.head, prefix.length + 1, line)
+        const done = insertBracket(view.state, ']').state
+        assert.equal(done.sliceDoc(), view.state.sliceDoc(), line)
+        assert.equal(done.selection.main.head, prefix.length + 2, line)
+        assert.deepEqual(analyze(done.sliceDoc()).diagnostics, [], line)
+      }
+    }
+  })
+
+  test('object aliases and inferred objects open the same block before and after =', () => {
+    assert.deepEqual(choices('a:', ' = {}'), objectTypes)
+    for (const name of [...objectTypes, 'Record']) {
+      const prior = name === 'Record' ? 'example:Record = {}\n' : ''
+      for (const suffix of ['', ' ', '=', ' =', ' = ']) {
+        const line = '  a:' + name + suffix
+        const before = prior + 'outer = {\n' + line
+        const doc = before + '\n}'
+        const pos = before.length
+        const { options } = suggestions(line, analyze(doc), false, pos)
+        const assigned = suffix.includes('=')
+        const option = options[0]
+        assert.equal(option.label, assigned ? '{}' : '= {}', line)
+        const view = {
+          state: EditorState.create({ doc, selection: { anchor: pos }, extensions: [editorSetup, aeonPairs] }),
+          dispatch(tr) { this.state = tr.state }
+        }
+        option.apply(view, option, pos, pos)
+        const prefix = prior + 'outer = {\n  a:' + name + ' = '
+        assert.equal(view.state.sliceDoc(), prefix + '{\n    \n  }\n}', line)
+        assert.equal(view.state.selection.main.head, prefix.length + '{\n    '.length, line)
+        assert.deepEqual(analyze(view.state.sliceDoc()).diagnostics, [], line)
+      }
+    }
+  })
 
   test('known values narrow types and reuse only matching custom names in this document', () => {
     const doc = 'a:Title = "one"\nb:Title = "two"\nc:Count = 2\n// d:Fake = "no"\n'
@@ -61,7 +194,7 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
       assert.equal(choices(doc + 'b:', '').at(-1), name)
       assert.deepEqual(choices(doc + 'b:', ' = "Ann"'), ['string', name])
       assert.deepEqual(choices(doc + 'b:' + name, ''), ['= ""'])
-      assert.deepEqual(choices(doc + 'b:' + name + ' = ', ''), ['"Aurora"'])
+      assert.deepEqual(choices(doc + 'b:' + name + ' = ', ''), ['""', "''", '``'])
     }
   })
 
@@ -132,6 +265,14 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
         }
         option.apply(view, option, pos, pos)
         const { state } = view
+        if (type === 'prose' || objectTypes.includes(type)) {
+          const [open, close] = type === 'prose' ? ['>`', '`'] : ['{', '}']
+          assert.equal(option.label, '= ' + open + close)
+          assert.equal(state.sliceDoc(), doc + ' = ' + open + '\n  \n' + close)
+          assert.equal(state.selection.main.head, state.doc.line(2).to)
+          assert.deepEqual(analyze(state.sliceDoc()).diagnostics, [])
+          continue
+        }
         assert.equal(state.sliceDoc(), doc + ' ' + option.label, type)
         const { from, to } = state.selection.main
         if (option.continueCompletion) {
@@ -142,7 +283,7 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
           assert.ok(next.options.length)
           for (const choice of next.options) {
             assert.ok(choice.label.startsWith(next.prefix))
-            const completed = state.sliceDoc(0, from - next.prefix.length) + choice.label
+            const completed = state.sliceDoc(0, from - next.prefix.length) + filled(choice.label)
             assert.deepEqual(analyze(completed).diagnostics, [], completed)
           }
           continue
@@ -175,7 +316,7 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
       }
     }
     assert.deepEqual(suggestions('a:null = !', []).options.map(o => o.label),
-      ['!none', '!notSet', '!notApplicable', '!tombstone', '!"postponed"'])
+      ['!none', '!notSet', '!notApplicable', '!tombstone', '!""'])
   })
 
   test('assignments respect type boundaries, whitespace and existing values', () => {
@@ -215,9 +356,31 @@ export function checkDatatypes(analyze, suggestions, hint, local) {
       if (label === 'node') continue
       const start = 'value:' + label + ' = '
       for (const option of suggestions(start, []).options) {
-        const source = start + option.label
+        const source = start + filled(option.label)
         assert.deepEqual(analyze(source).diagnostics, [], source)
       }
     }
+  })
+}
+
+export function checkBindingActions(analyze, suggestions) {
+  test('binding menus advance from key to identity to attributes', () => {
+    const labels = (before, after = '') => suggestions(before.split('\n').at(-1),
+      analyze(before + after), false, before.length, after)?.options.map(option => option.label)
+    const all = ['=', ':', '@{}', '\\...\\']
+    for (const key of ['title', '"two words"', 'on', 'first = 1, second', 'doc = {\n  title']) {
+      assert.deepEqual(labels(key + ' '), all, key)
+      for (const gap of ['', ' ']) {
+        assert.deepEqual(labels(key + '\\ref\\' + gap), all.slice(0, 3), key)
+        for (const id of ['', '\\ref\\'])
+          assert.deepEqual(labels(key + id + '@{level = 2}' + gap), ['=', ':'], key)
+      }
+    }
+    assert.deepEqual(labels('doc = { title ', '}'), all)
+    assert.deepEqual(labels('a@{\n title = "}"\n} '), ['=', ':'])
+    for (const source of ['title', '// title ', '/* title ', 'x = "title ', 'x = >`\n  title ',
+      'x = true ', 'x = "text" ', 'x = ~title ', '<tag ', '<tag@{} ', 'x = {} ', 'x = [title '])
+      assert.equal(labels(source), undefined, source)
+    for (const suffix of ['= true', ':string', '@{}', '\\id\\']) assert.equal(labels('title ', suffix), undefined)
   })
 }

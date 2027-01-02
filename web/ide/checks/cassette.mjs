@@ -61,7 +61,8 @@ test('CodeMirror can restore a draft with a terminal cursor after a leading BOM'
   const { DocumentTabs } = await import('../tabs.js')
   const { editorSetup } = await import('../editor-setup.js')
   const view = { scrollDOM: { scrollTo() {} }, setState(state) { this.state = state } }
-  const tabs = new DocumentTabs(view, editorSetup)
+  const editor = { view, extensions: editorSetup, setState: state => view.setState(state) }
+  const tabs = new DocumentTabs(editor)
   tabs.select(tabs.add())
   const seed = tabs.capture()
   const db = CassetteCoreDb.openMemory()
@@ -69,7 +70,7 @@ test('CodeMirror can restore a draft with a terminal cursor after a leading BOM'
     const { revision } = exchange(db, { seed })
     view.state = view.state.update({ changes: { from: 0, insert: '\uFEFFok' }, selection: { anchor: 3 } }).state
     exchange(db, { revision, patch: changes(seed, tabs.capture()) })
-    const fresh = new DocumentTabs(view, editorSetup)
+    const fresh = new DocumentTabs(editor)
     const reopened = CassetteCoreDb.openMemory(db.backupBytes())
     try {
       fresh.select(fresh.restore(exchange(reopened, {}).workspace))

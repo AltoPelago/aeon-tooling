@@ -1,80 +1,24 @@
+import { preferences, settingsDialog } from './preferences.js'
+import { createEditor } from './editor.js'
+import { EditorView, keymap } from '@codemirror/view'
+import { local } from './grammar.js'
 import { persist } from './persistence.js'
 import { foldState } from '@codemirror/language'
 import { DocumentTabs } from './tabs.js'
 import { downloadName, renameFile } from './filename.js'
-import { editorSetup, setFolds, setPairs } from './editor-setup.js'
-import { EditorView, Decoration, keymap } from '@codemirror/view'
-import { EditorState, StateField, StateEffect } from '@codemirror/state'
-import { autocompletion, startCompletion } from '@codemirror/autocomplete'
-import { aeonPairs, attributes, indentation } from './indentation.js'
-import { setDiagnostics, lintGutter } from '@codemirror/lint'
-import { createIcons, Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
+import { createIcons, Settings, Plus, FolderOpen, ArrowUp, ArrowDown, AlignLeft, Download, FileCode2, Sparkles, PanelRight,
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X } from 'lucide'
-import { local } from './grammar.js'
 import { example, documentExample } from './example.js'
-import { hint, suggestions, typeOptions, referencePattern } from './hints.js'
 
 const $ = selector => document.querySelector(selector)
-const icons = { Plus, FolderOpen, Download, FileCode2, Sparkles, PanelRight,
+const icons = { Settings, Plus, FolderOpen, ArrowUp, ArrowDown, AlignLeft, Download, FileCode2, Sparkles, PanelRight,
   ChevronDown, ListTree, Lightbulb, CircleCheck, CircleAlert, TriangleAlert, Pencil, X }
 const refreshIcons = (root = document) => createIcons({ root, icons, attrs: { width: 17, height: 17 } })
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 let storage, restoring = false
 function save() { if (!restoring) storage?.changed() }
-let revision = 0, timer, symbols = [], pendingAnalysis, currentTypes
-const paint = StateEffect.define()
-const colors = StateField.define({
-  create: () => Decoration.none,
-  update(value, tr) {
-    const effect = tr.effects.find(e => e.is(paint))
-    return effect ? Decoration.set(effect.value.map(([from, to, name]) =>
-      Decoration.mark({ class: name }).range(from, to))) : value.map(tr.changes)
-  },
-  provide: field => EditorView.decorations.from(field)
-})
 
-async function complete(context) {
-  const line = context.state.doc.lineAt(context.pos)
-  const before = line.text.slice(0, context.pos - line.from)
-  if (/^\s*\/\//.test(before)) return null
-  // Prose, reference paths and assignment sites must match the current edit.
-  const reference = referencePattern.test(before)
-  let analysis = {}
-  if (local || context.explicit || reference || /[$?:<]/.test(before)) {
-    context.addEventListener('abort', () => {}, { onDocChange: true })
-    analysis = await pendingAnalysis.promise
-    if (context.aborted || view.state.doc !== context.state.doc) return null
-  }
-  if (local && symbols.some(s => s.type === 'prose' && s.from < line.from && context.pos < s.to)) return null
-  // A manual request on an existing key edits its type without replacing the value.
-  const binding = line.text.match(/^(\s*[\w-]+)(:[\w<>]*)?\s*=/)
-  if (context.explicit && binding && before.length <= binding[1].length) {
-    const from = line.from + binding[1].length
-    return {
-      from: context.pos,
-      options: typeOptions(analysis, from, from).map(option => ({
-        ...option,
-        apply(view) {
-          const insert = ':' + option.label
-          view.dispatch({
-            changes: { from, to: from + (binding[2]?.length ?? 0), insert },
-            selection: { anchor: from + insert.length }
-          })
-        }
-      }))
-    }
-  }
-  const result = suggestions(before, analysis, context.explicit, context.pos, line.text.slice(before.length))
-  if (!result?.options.length) return null
-  return { from: context.pos - result.prefix.length, options: result.options }
-}
-
-function updateCursor(state) {
-  const pos = state.selection.main.head
-  const line = state.doc.lineAt(pos)
-  $('#position').textContent = 'Ln ' + line.number + ', Col ' + (pos - line.from + 1)
-  const active = symbols.findLastIndex(s => s.from <= pos && pos <= s.to)
-  const [title, text, example] = hint(line.text, symbols[active], currentTypes, line.from)
+function updateCursor({ line, column, active, hint: { title, text, example } }) {
+  $('#position').textContent = 'Ln ' + line + ', Col ' + column
   $('#hint h3').textContent = title
   $('#hint p').textContent = text
   $('#hint pre').textContent = example
@@ -83,39 +27,56 @@ function updateCursor(state) {
   outline.children[active]?.classList.add('active')
 }
 
-function check(state) {
-  clearTimeout(timer)
-  pendingAnalysis?.resolve({ references: [] })
-  currentTypes = undefined
-  pendingAnalysis = Promise.withResolvers()
-  revision++
-  tabs.active.dirty.hidden = state.doc.eq(tabs.active.original)
+function showBreadcrumbs(trail) {
+  const bar = $('#breadcrumbs')
+  bar.replaceChildren()
+  for (const crumb of trail) {
+    if (bar.childElementCount) {
+      const separator = document.createElement('span')
+      separator.textContent = '›'
+      separator.setAttribute('aria-hidden', 'true')
+      bar.append(separator)
+    }
+    const button = document.createElement('button')
+    button.textContent = crumb.label
+    button.title = crumb.path + ' · ' + crumb.type + ' · Ln ' + crumb.line
+    button.onclick = () => jump(crumb.from)
+    bar.append(button)
+  }
+  bar.lastElementChild?.setAttribute('aria-current', 'location')
+  bar.scrollLeft = bar.scrollWidth
+}
+
+function checking() {
   $('#status').textContent = 'Checking…'
   $('#results').textContent = 'Checking document…'
   $('#count').textContent = '…'
   $('#outline').inert = true
-  timer = setTimeout(() => worker.postMessage({ revision, source: state.doc.toString() }), 140)
 }
 
-const extensions = [
-  editorSetup, colors, lintGutter(), aeonPairs, attributes, indentation,
-  EditorView.contentAttributes.of({ 'aria-label': 'AEON source', spellcheck: 'false' }),
-  autocompletion({ override: [complete], activateOnCompletion: option => !!option.continueCompletion }),
-  keymap.of([
-    { key: 'Mod-s', run: download },
-    { key: 'Mod-o', run: openFile },
-    { key: 'F2', run: startRename }
-  ]),
-  EditorView.updateListener.of(update => {
-    if (update.docChanged) check(update.state)
-    if (update.docChanged || update.selectionSet) updateCursor(update.state)
-    if (update.docChanged || update.selectionSet ||
-        update.startState.field(foldState) !== update.state.field(foldState)) save()
-  })
-]
-const view = new EditorView({ parent: $('#editor') })
-
-const tabs = new DocumentTabs(view, extensions)
+const editor = createEditor({
+  ...preferences(),
+  parent: $('#editor'),
+  onChecking: checking,
+  onCursor: updateCursor,
+  onBreadcrumbs: showBreadcrumbs,
+  onMoveError: message => { $('#status').textContent = message },
+  onAnalysis: render,
+  extensions: [
+    keymap.of([
+      { key: 'Mod-s', run: download },
+      { key: 'Mod-o', run: openFile }
+    ]),
+    EditorView.updateListener.of(update => {
+      if (update.docChanged) tabs.active.dirty.hidden = update.state.doc.eq(tabs.active.original)
+      if (update.docChanged || update.selectionSet ||
+          update.startState.field(foldState) !== update.state.field(foldState)) save()
+    })
+  ]
+})
+const { view } = editor
+const tabs = new DocumentTabs(editor)
+settingsDialog(editor)
 
 function showName(tab) {
   tab.filename.querySelector('span').textContent = tab.name
@@ -200,10 +161,8 @@ function activate(tab) {
   tab.filename.setAttribute('aria-pressed', 'true')
   showName(tab)
   tab.element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  symbols = []
   $('#outline').replaceChildren()
-  updateCursor(view.state)
-  check(view.state)
+  tab.dirty.hidden = !tabs.changed(tab)
   if (!restoring) view.focus()
   save()
 }
@@ -229,13 +188,7 @@ function row(from, text, detail) {
   return button
 }
 
-function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symbols: outline, references = [], ranges, valueTypes, nodeTags, sansa, headers }) {
-  view.dispatch({ effects: [
-    ...setDiagnostics(view.state, diagnostics).effects, paint.of(marks), setFolds.of(folds), setPairs.of(pairs)
-  ] })
-  symbols = outline
-  currentTypes = valueTypes
-  pendingAnalysis.resolve({ references, ranges, valueTypes, nodeTags, sansa, headers })
+function render({ diagnostics, symbols }) {
   $('#outline').inert = false
   const rows = document.createDocumentFragment()
   for (const s of symbols) {
@@ -246,7 +199,6 @@ function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symb
   }
   $('#outline').replaceChildren(rows)
   if (!symbols.length) $('#outline').textContent = 'No bindings yet'
-  updateCursor(view.state)
   $('#count').textContent = diagnostics.length
   const results = $('#results')
   results.replaceChildren()
@@ -258,23 +210,22 @@ function render({ diagnostics, marks, folds = new Map(), pairs = new Map(), symb
     const icon = document.createElement('i')
     icon.dataset.lucide = d.severity === 'error' ? 'circle-alert' : 'triangle-alert'
     button.prepend(icon)
-    results.append(button)
+    if (!d.hasQuickFix) results.append(button)
+    else {
+      const problem = document.createElement('div')
+      problem.className = 'fixable'
+      const fix = document.createElement('button')
+      fix.className = 'quick-fix'
+      fix.textContent = 'Quick Fix…'
+      fix.title = 'Quick Fix (Cmd/Ctrl+.)'
+      fix.onclick = () => editor.showQuickFixes(d)
+      problem.append(button, fix)
+      results.append(problem)
+    }
   }
   if (!diagnostics.length) results.innerHTML = '<i data-lucide="circle-check"></i>No problems found'
   $('#status').textContent = diagnostics.length ? 'Check problems' : '✓  Checks passed'
   refreshIcons(results)
-}
-
-function failure(message) {
-  render({ symbols: [], marks: [], diagnostics: [
-    { from: 0, to: 0, severity: 'error', message: 'Analysis failed. ' + message, source: 'IDE' }
-  ] })
-}
-worker.onerror = error => failure(error.message)
-worker.onmessage = ({ data }) => {
-  if (data.revision !== revision) return
-  if (data.failure) failure(data.failure)
-  else render(data)
 }
 
 function openFile() {
@@ -318,8 +269,21 @@ window.addEventListener('beforeunload', event => {
 })
 $('#new').onclick = () => load()
 $('#open').onclick = openFile
+async function moveStructure(move) {
+  editor.focus()
+  const result = await move()
+  if (!result.ok && !result.cancelled) $('#status').textContent = result.message
+}
+$('#move-up').onclick = () => moveStructure(editor.moveStructureUp)
+$('#move-down').onclick = () => moveStructure(editor.moveStructureDown)
+$('#format').onclick = async () => {
+  editor.focus()
+  const selected = editor.getSelection().ranges.some(range => !range.empty)
+  const result = await (selected ? editor.formatSelection() : editor.formatDocument())
+  if (!result.ok && !result.cancelled) $('#status').textContent = result.message
+}
 $('#download').onclick = download
-$('#suggest').onclick = () => { view.focus(); startCompletion(view) }
+$('#suggest').onclick = () => { view.focus(); editor.suggest() }
 $('#toggle').onclick = () => $('main').classList.toggle('toggle')
 $('#collapse').onclick = () => {
   $('#results').hidden = !$('#results').hidden

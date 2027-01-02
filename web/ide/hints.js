@@ -1,7 +1,10 @@
 import { inferredType, matchingTypes } from './value-types.js'
 import { insertBracket, insertCompletionText, pickedCompletion, snippet } from '@codemirror/autocomplete'
 import { sansaSuggestions } from './sansa.js'
-import { local } from './grammar.js'
+import { commentBlock, commentForms, valueBlock, valueSpacing } from './indentation.js'
+import { tokenize } from '@altopelago/aeon-lexer'
+import { grammar, local } from './grammar.js'
+import { structureRanges } from './structure.js'
 import { node, types } from './datatypes.js'
 
 export { types }
@@ -62,41 +65,218 @@ function pairedCompletion(lead, value, closeNode = false) {
       annotations: pickedCompletion.of(option)
     })
     const pair = insertBracket(intro.state, value.at(-2))
-    if (pair) view.dispatch(outer ? [outer, intro, pair] : [intro, pair])
+    if (pair && (!closeNode || outer)) view.dispatch(outer ? [outer, intro, pair] : [intro, pair])
     else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1) + (closeNode ? '>' : ''))(view, option, from, to)
   }
 }
 
-function nodeActions(site) {
+function attributeNames(sites, before, position) {
+  const site = sites?.find(s => s.from <= position && position <= s.end)
+  if (!site) return
+  const { start, end, block } = site
+  // In a blank line above an existing key, insert at the caret. Only
+  // replace a token when the user has actually started editing it.
+  const editing = position > start
+  const prefix = editing ? before.slice(start - position) : ''
+  const options = []
+  const ranked = [...block.counts].sort(([a, x], [b, y]) => y.count - x.count || a.localeCompare(b))
+  for (const [name, { label, count }] of ranked) {
+    if (block.used.has(name) || !name.startsWith(prefix) || label === prefix) continue
+    options.push({
+      label, type: 'property', detail: 'attribute · ' + count,
+      apply: editing ? replaceThrough(label, end, start) : label
+    })
+  }
+  return { prefix, options, filter: false }
+}
+
+function bindingActions(stage, spaced) {
+  // The space requests the menu. Only '=' keeps it, since metadata and
+  // type annotations attach directly to the preceding key or identity.
   const options = [
-    { label: '@{}', detail: 'attributes', boost: 3 },
-    { label: '()', detail: 'children', boost: 2 }
-  ].slice(0, site.attributesOnly ? 1 : 2).map(option => ({
-    ...option, type: 'snippet', nodeAction: true,
-    apply: pairedCompletion('', option.label, site.close === null)
-  }))
-  if (!site.attributesOnly) options.push({
+    { label: '=', detail: 'value', type: 'operator', apply: spaced ? '= ' : ' = ', continueCompletion: true },
+    {
+      label: ':', detail: 'datatype', type: 'operator', continueCompletion: true,
+      apply(view, option, from, to) {
+        view.dispatch({
+          ...insertCompletionText(view.state, ':', from - spaced, to),
+          annotations: pickedCompletion.of(option)
+        })
+      }
+    }
+  ]
+  if (stage !== 'attributes') options.push({
+    label: '@{}', detail: 'attributes', type: 'snippet',
+    apply(view, option, from, to) {
+      pairedCompletion('', '@{}')(view, option, from - spaced, to)
+    }
+  })
+  if (stage === 'key') options.push({
+    label: '\\...\\', detail: 'structural identity', type: 'snippet',
+    apply(view, option, from, to) {
+      view.dispatch({
+        changes: { from: from - spaced, to, insert: '\\\\' },
+        selection: { anchor: from - spaced + 1 },
+        annotations: pickedCompletion.of(option), userEvent: 'input.complete'
+      })
+    }
+  })
+  return { prefix: '', options, filter: false }
+}
+
+// Typing a delimiter after a space accepts the matching binding action,
+// even if the user types faster than the worker can return the menu.
+export function insertSpacedBinding(view, from, to, text, heads) {
+  if (text !== ':' && text !== '@' && text !== '\\') return false
+  const { state } = view
+  if (state.readOnly || view.composing || from !== to || state.selection.ranges.length !== 1 ||
+      !state.selection.main.empty || state.selection.main.head !== from) return false
+  const line = state.doc.lineAt(from)
+  let end = from
+  while (end > line.from && /[ \t]/.test(line.text[end - line.from - 1])) end--
+  if (end === from || end === line.from) return false
+  if (!heads) {
+    const source = state.sliceDoc(0, end)
+    const { tokens, errors } = tokenize(source, grammar)
+    heads = structureRanges(source, tokens, errors).bindingHeads
+  }
+  const stage = heads.get(end)
+  if (!stage) return false
+  const action = bindingActions(stage, from - end).options.find(option => option.label.startsWith(text))
+  if (!action) return false
+  action.apply(view, action, from, to)
+  return true
+}
+
+function nodeActions(site, tagCounts) {
+  const options = []
+  if (!site.empty) {
+    const pairs = site.attributesOnly ? ['@{}'] : ['()', '@{}']
+    for (const label of pairs) options.push({
+      label, detail: label === '()' ? 'children' : 'attributes',
+      type: 'snippet', nodeAction: true,
+      continueCompletion: label === '@{}',
+      apply: label === '()' ? completeBlock(label, site.close === null ? '>' : '')
+        : pairedCompletion('', label, site.close === null)
+    })
+  }
+  if (site.from != null && tagCounts?.size) {
+    const prefix = site.name ?? ''
+    const ranked = [...tagCounts]
+      .filter(([label]) => label !== prefix && label.startsWith(prefix))
+      .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
+    for (const [label, count] of ranked) {
+      options.push({
+        label, detail: 'tag · ' + count, type: 'type', nodeAction: true, continueCompletion: true,
+        apply(view, option, from, to) {
+          view.dispatch({
+            changes: { from: site.from, to, insert: label + (site.close === null ? '>' : '') },
+            selection: { anchor: site.from + label.length }, scrollIntoView: true,
+            annotations: pickedCompletion.of(option), userEvent: 'input.complete'
+          })
+        }
+      })
+    }
+  }
+  if (!site.empty && !site.attributesOnly) options.push({
     label: '>', detail: 'close node', type: 'keyword', nodeAction: true,
     apply: site.close == null ? '>' : (view, option) => view.dispatch({
       selection: { anchor: site.close }, scrollIntoView: true,
       annotations: pickedCompletion.of(option), userEvent: 'input.complete'
     })
   })
-  return { prefix: '', options }
+  // Preserve the action order and usage ranking in CodeMirror.
+  if (options.length) return { prefix: '', options, filter: false }
+}
+
+function currentTimestamps() {
+  const now = new Date()
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  // Shift by the offset at this instant, including daylight saving time.
+  const wall = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+  const localTime = wall.toISOString().slice(0, 19)
+  return {
+    date: localTime.slice(0, 10),
+    time: localTime.slice(11),
+    datetime: now.toISOString().slice(0, 19) + 'Z',
+    wtc: localTime + '&' + zone,
+    localWtc: localTime + '&local'
+  }
+}
+
+function suggestedValues(type) {
+  if (type === 'date' || type === 'time' || type === 'datetime') return [currentTimestamps()[type]]
+  if (type === 'wtc') {
+    const { wtc, localWtc } = currentTimestamps()
+    return [wtc, localWtc]
+  }
+  return types.get(type).slice(1)
+}
+
+function valueBoost(label) {
+  if (label.startsWith('$')) return 10
+  return label.endsWith('&local') ? -1 : 0
+}
+
+function completeBlock(template, suffix = '') {
+  return (view, option, from, to) => view.dispatch(view.state.update({
+    ...valueBlock(view.state, from, to, template, suffix),
+    annotations: pickedCompletion.of(option), userEvent: 'input.complete'
+  }))
+}
+
+function isBlock(type) {
+  return type === 'prose' || emptyValues[type] === '{}'
+}
+
+// Keep the completion filter on the value prefix. Only widen the edit when
+// a suggestion is accepted, so opening or dismissing the menu changes nothing.
+function valueApply({ back, lead }, label, pair) {
+  const apply = pair ?? lead + label
+  if (!back) return apply
+  return (view, option, from, to) => {
+    if (pair) return pair(view, option, from - back, to)
+    view.dispatch({
+      ...insertCompletionText(view.state, apply, from - back, to),
+      annotations: pickedCompletion.of(option)
+    })
+  }
+}
+
+function pairedValue(detail, spacing, label = emptyValues[detail]) {
+  const { lead } = spacing
+  const apply = isBlock(detail)
+    ? completeBlock(lead + label) : pairedCompletion(lead, label)
+  return { label, detail, type: 'snippet', apply: valueApply(spacing, label, apply) }
+}
+
+function valueStarters(spacing) {
+  const { datetime, wtc } = currentTimestamps()
+  const options = ['string', 'list', 'object', 'prose', 'tuple', 'symbol'].map(type => pairedValue(type, spacing))
+  options.push(
+    { label: 'true', type: 'constant' },
+    { label: 'false', type: 'constant' },
+    { label: datetime, detail: 'UTC datetime', type: 'constant' },
+    { label: wtc, detail: 'WTC', type: 'constant' }
+  )
+  return { prefix: '', options: options.map((option, i) => ({
+    ...option, apply: option.apply ?? valueApply(spacing, option.label), boost: options.length - i
+  })) }
 }
 
 function assignments(type, spaced, name, analysis, offset) {
   const lead = spaced ? '= ' : ' = '
   const empty = emptyValues[type]
-  const examples = types.get(type).slice(1)
+  const examples = suggestedValues(type)
   // Offer each distinct literal prefix once. Keep the full examples for
   // the next completion, including both SANSA address forms.
   const sigils = new Set(examples.map(value => value[0]).filter(char => '!$?&#%^'.includes(char)))
   const values = empty ? [empty] : sigils.size ? [...sigils] : examples
   const options = values.map(value => ({
-    label: '= ' + value, type: 'snippet', boost: value === '$' ? 30 : 20,
+    label: '= ' + value, type: 'snippet', boost: 20 + valueBoost(value),
     continueCompletion: sigils.has(value),
-    apply: empty ? pairedCompletion(lead, value)
+    apply: isBlock(type) ? completeBlock(lead + value)
+      : empty ? pairedCompletion(lead, value)
       : sigils.has(value) ? snippet(lead + value + '${}')
       : snippet(lead + '${1:' + value + '}')
   }))
@@ -133,7 +313,29 @@ export function typeOptions(analysis, offset, position, startAssignment = false)
   })
 }
 
+function commentSuggestions({ prefix, host }) {
+  const options = []
+  for (const [pair, description] of commentForms) {
+    const line = pair === '**' ? '//' : '//' + pair[0]
+    options.push({ label: line, detail: 'Line · ' + description, type: 'snippet', apply: line + ' ', continueCompletion: line === '//#' })
+    if (prefix === '//') continue
+    options.push({
+      label: '/' + pair[0] + ' … ' + pair[1] + '/', detail: 'Block · ' + description, type: 'snippet', continueCompletion: pair === '##',
+      apply(view, option, from, to) {
+        view.dispatch(view.state.update({
+          ...commentBlock(view.state, from, to, pair),
+          annotations: pickedCompletion.of(option), userEvent: 'input.complete'
+        }))
+      }
+    })
+  }
+  if (host) options.push({ label: '//!', detail: 'Line · Host directive', type: 'snippet', apply: '//! ' })
+  return { prefix, options, filter: false }
+}
+
 export function suggestions(before, analysis, explicit, position, after = '') {
+  if (before.endsWith('/') && analysis.commentStarts?.has(position))
+    return commentSuggestions(analysis.commentStarts.get(position))
   // Avoid offering completions in a quoted value or after an inline comment.
   // Scan once. A failed quoted match must not retry every escaped delimiter.
   let quote = ''
@@ -184,9 +386,6 @@ export function suggestions(before, analysis, explicit, position, after = '') {
       }
     }
   }
-  if (/=\s*>$/.test(before)) return {
-    prefix: '>', options: [{ label: prose[1], type: 'constant', detail: 'prose' }]
-  }
   const ref = before.match(referencePattern)
   if (ref) {
     const start = position - ref[0].length
@@ -201,8 +400,10 @@ export function suggestions(before, analysis, explicit, position, after = '') {
         .map(s => ({ label: s.path, type: 'variable', detail: s.type, apply }))
     }
   }
+  const attributes = attributeNames(analysis.attributeSites, before, position)
+  if (attributes) return attributes
   const nodeTag = analysis.nodeTags?.get(position)
-  if (nodeTag) return nodeActions(nodeTag)
+  if (nodeTag) return nodeActions(nodeTag, analysis.tagCounts)
   const tag = colons
     ? colons.get(position - before.length + before.lastIndexOf(':')) === 'node' && before.match(/:([\w]*)$/)
     : before.match(/<[\w-]+:([\w]*)$/)
@@ -214,6 +415,8 @@ export function suggestions(before, analysis, explicit, position, after = '') {
   const typed = trimmed.match(datatypePattern)
   const spaced = before.length - trimmed.length
   const startAssignment = /^\s*(?:$|[,}\])]|\/\/)/.test(after)
+  const head = analysis.bindingHeads?.get(position - spaced)
+  if (head && startAssignment && (spaced || head !== 'key')) return bindingActions(head, spaced)
   const site = analysis.valueTypes?.assignments.get(position - spaced)
   if (typed || site) {
     const name = site?.name ?? typed[1]
@@ -232,10 +435,22 @@ export function suggestions(before, analysis, explicit, position, after = '') {
     const type = binding ? inferredType(analysis.valueTypes, binding.name, binding.offset)
       : annotation && inferredType(analysis.valueTypes, annotation[1], position - before.length + annotation.index)
     if (value[1].startsWith('|') && after.startsWith('|')) return
-    let choices = types.has(type) ? types.get(type).slice(1) : ['true', 'false', 'on', 'off']
+    const spacing = valueSpacing(before, equals, before.length - value[1].length)
+    if (!value[1] && !binding && !annotation) return valueStarters(spacing)
+    if (emptyValues[type]) {
+      if (value[1]) return
+      const options = [pairedValue(type, spacing)]
+      if (type === 'string') options.push(pairedValue(type, spacing, "''"), pairedValue(type, spacing, '``'))
+      return { prefix: '', options: options.map((option, i) => ({ ...option, boost: options.length - i })) }
+    }
+    let choices = types.has(type) ? suggestedValues(type) : ['true', 'false', 'on', 'off']
     if (/^[^\w-]/.test(value[1])) choices = choices.filter(choice => choice.startsWith(value[1][0]))
     if (!choices.length) return
-    return { prefix: value[1], options: choices.map(label => ({ label, type: 'constant', boost: label.startsWith('$') ? 10 : 0 })) }
+    const options = choices.map(label => {
+      if (type === 'null' && label.startsWith('!"')) return pairedValue('reason', spacing, '!""')
+      return { label, type: 'constant', apply: valueApply(spacing, label), boost: valueBoost(label) }
+    })
+    return { prefix: value[1], options }
   }
   if (explicit && /^\s*[\w-]*$/.test(before)) return {
     prefix: before.trimStart(),

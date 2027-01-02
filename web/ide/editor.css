@@ -1,0 +1,194 @@
+.cm-editor.aeon-editor {
+  --aeon-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --aeon-accent: light-dark(#6245cc, #b8a4ff);
+  color-scheme: light;
+  --aeon-surface: light-dark(white, #191e2d);
+  --aeon-panel: light-dark(white, #232a3d);
+  background: var(--aeon-surface);
+  height: 100%;
+  font-size: 15px;
+  color: light-dark(#20253b, #e0e5f3);
+}
+.cm-editor.aeon-editor, .aeon-editor * { box-sizing: border-box }
+.cm-editor.aeon-editor .cm-scroller { font-family: var(--aeon-mono); line-height: 1.7 }
+.cm-editor.aeon-editor .cm-content { padding: 16px 0 }
+.cm-editor.aeon-editor .cm-gutters { background: var(--aeon-surface); color: light-dark(#8991a6, #99a5bf); border: 0; padding-left: 10px; font-size: 13px }
+.cm-editor.aeon-editor .cm-selectionBackground { background: light-dark(#d3daef, #364465) }
+.cm-editor.aeon-editor.cm-focused .cm-selectionBackground { background: light-dark(#abcaff, #3f557e) }
+.cm-editor.aeon-editor.cm-focused .cm-matchingBracket { background: #328c8252 }
+.cm-editor.aeon-editor.cm-focused .cm-nonmatchingBracket { background: #bb555544 }
+/* CodeMirror draws selections underneath the active line. */
+.cm-editor.aeon-editor .cm-activeLine, .cm-editor.aeon-editor .cm-activeLineGutter { background: light-dark(rgb(98 69 204 / 7%), rgb(162 147 255 / 10%)) }
+.cm-editor.aeon-editor .cm-activeLineGutter { color: var(--aeon-accent) }
+.cm-editor.aeon-editor .cm-line { padding: 0 14px }
+.cm-editor.aeon-editor .cm-tooltip { font-size: 13px; background: var(--aeon-panel); border: 1px solid light-dark(#e3e6ee, #3e4960); box-shadow: 0 6px 20px #17114418 }
+.cm-editor.aeon-editor .cm-tooltip-autocomplete li[aria-selected] { background: light-dark(#6245cc, #7354cc); color: white }
+.aeon-editor .tok-key { color: light-dark(#19489a, #93beff) }
+.aeon-editor .tok-type { color: light-dark(#843fc1, #d3a6ff) }
+.aeon-editor .tok-string { color: light-dark(#08735b, #7fdab9) }
+.aeon-editor .tok-comment { color: light-dark(#68768a, #a2afc5); font-style: italic }
+.aeon-editor .tok-temporal, .aeon-editor .tok-number { color: light-dark(#b44b10, #ffb47f) }
+.aeon-editor .tok-binding, .aeon-editor .tok-literal { color: light-dark(#b32870, #ff98cb) }
+.aeon-editor .tok-punct, .aeon-editor .tok-operator { color: light-dark(#5a617a, #b0bcd4) }
+.aeon-editor .tok-symbol { color: light-dark(#a42e70, #ffabd5) }
+.cm-editor.aeon-editor .cm-foldGutter .cm-gutterElement span { display: inline-block; width: 16px; color: light-dark(#7664bd, #baa9ff); text-align: center; cursor: pointer }
+.cm-editor.aeon-editor .cm-foldGutter .cm-gutterElement span:hover, .cm-editor.aeon-editor .cm-foldPlaceholder { background: light-dark(#ece9ff, #363254); color: light-dark(#5637be, #c6baff); border: 0; border-radius: 4px }
+/* &ND preview uses the editor's font size, line height and white-space.
+   Paint markers in place so even a fence or rule keeps its source line. */
+.cm-editor.aeon-editor .nd-preview { font-family: var(--aeon-mono); font-style: normal; font-variant-ligatures: none }
+.cm-editor.aeon-editor .nd-preview .tok-comment { font-style: inherit }
+.cm-editor.aeon-editor .nd-strong, .cm-editor.aeon-editor .nd-heading, .cm-editor.aeon-editor .nd-table-head { font-weight: 700 }
+.cm-editor.aeon-editor .nd-heading { color: light-dark(#544092, #cfbaff) }
+.cm-editor.aeon-editor .nd-h1 { color: light-dark(#392575, #e1d7ff) }
+.cm-editor.aeon-editor .nd-h2 { color: light-dark(#493197, #d9cdff) }
+.cm-editor.aeon-editor .nd-emphasis { font-style: italic }
+.cm-editor.aeon-editor .nd-code { background: light-dark(#eeeff8, #34304e); color: light-dark(#71448f, #e1bdff); border-radius: 3px }
+.cm-editor.aeon-editor .nd-link { color: light-dark(#2457ac, #95c2ff); text-decoration: underline; text-underline-offset: 2px }
+.cm-editor.aeon-editor .nd-number, .cm-editor.aeon-editor .nd-table-head { color: light-dark(#514097, #c3b7ff) }
+.cm-editor.aeon-editor .nd-fence { color: light-dark(#7c809a, #bbc3da); background: light-dark(#f2f3f9, #292f42) }
+.cm-editor.aeon-editor .nd-spacer { color: transparent }
+.cm-editor.aeon-editor .nd-bullet { color: transparent; background: radial-gradient(circle, light-dark(#6553ae, #b6a5ff) 2.5px, transparent 3px) }
+.cm-editor.aeon-editor .nd-quote-bar, .cm-editor.aeon-editor .nd-divider {
+  color: transparent;
+  background: linear-gradient(light-dark(#b6ace0, #736999), light-dark(#b6ace0, #736999)) center / 1px 100% no-repeat;
+}
+.cm-editor.aeon-editor .nd-quote-bar { background-size: 3px 100% }
+.cm-editor.aeon-editor .nd-rule { color: transparent; background: linear-gradient(light-dark(#b6ace0, #736999), light-dark(#b6ace0, #736999)) center / 100% 1px no-repeat }
+
+.aeon-editor .aeon-definition { background: light-dark(#dbd2fe, #453673); box-shadow: inset 0 -2px light-dark(#7252cf, #bdacff) }
+.aeon-editor .aeon-reference { background: light-dark(#ccece8, #1d514e); box-shadow: inset 0 -1px light-dark(#21897e, #6ad3c7) }
+.aeon-editor .aeon-references {
+  max-height: min(13rem, 32vh);
+  overflow: auto;
+  background: var(--aeon-panel);
+  color: light-dark(#323955, #dee5f5);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+.aeon-editor .aeon-references > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  padding: 5px 14px;
+  font-weight: 600;
+  background: light-dark(#f5f4fc, #272d42);
+  overflow-wrap: anywhere;
+}
+.aeon-editor .aeon-references button {
+  display: flex;
+  gap: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--aeon-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 5px 10px;
+}
+.aeon-editor .aeon-references > button { width: 100%; padding-inline: 14px }
+.aeon-editor .aeon-references button:hover, .aeon-editor .aeon-references button:focus-visible { background: light-dark(#ece9ff, #363254) }
+.aeon-editor .aeon-references span { flex: 0 0 9rem }
+.aeon-editor .aeon-references code { font-family: var(--aeon-mono); color: light-dark(#323955, #dee5f5); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+
+.aeon-editor .aeon-hover {
+  width: max-content;
+  max-width: min(26rem, 85vw);
+  padding: 11px 14px;
+  color: light-dark(#424b64, #d4dbee);
+  font: 13px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.aeon-editor .aeon-hover > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 14px }
+.aeon-editor .aeon-hover b { color: light-dark(#30275a, #e2d9ff); font: 600 13px var(--aeon-mono) }
+.aeon-editor .aeon-hover span { margin-left: auto; font-size: 12px; color: var(--aeon-accent) }
+.aeon-editor .aeon-hover code {
+  display: block;
+  max-height: 6em;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: light-dark(#f4f3fc, #30364d);
+  color: light-dark(#373255, #e6e9f6);
+  font: 13px/1.5 var(--aeon-mono);
+  white-space: pre-wrap;
+}
+.aeon-editor .aeon-hover > div:last-child { margin-top: 6px; font-size: 12px; color: light-dark(#606a82, #b9c3dc) }
+
+.aeon-editor .aeon-rename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: light-dark(#f5f4fc, #272d42);
+  color: light-dark(#323955, #dee5f5);
+  font: 13px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.aeon-editor .aeon-rename label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: 1 1 18rem; min-width: 0 }
+.aeon-editor .aeon-rename input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  border: 1px solid light-dark(#a79ace, #8174b8);
+  border-radius: 5px;
+  padding: 6px 9px;
+  font: 14px var(--aeon-mono);
+}
+.aeon-editor .aeon-rename span { color: light-dark(#606a82, #b9c3dc) }
+.aeon-editor .aeon-rename button { border: 0; border-radius: 5px; background: transparent; color: var(--aeon-accent); padding: 6px 10px; cursor: pointer }
+.aeon-editor .aeon-rename button[type=submit] { background: light-dark(#6245cc, #7354cc); color: white }
+.aeon-editor .aeon-rename [role=alert] { flex: 1 1 80%; color: light-dark(#ac263c, #ff96a4) }
+.aeon-editor .aeon-rename [role=alert]:empty { display: none }
+
+.aeon-editor .aeon-fixes {
+  max-height: min(13rem, 32vh);
+  overflow: auto;
+  background: var(--aeon-panel);
+  color: light-dark(#323955, #dee5f5);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+.aeon-editor .aeon-fixes > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px;
+  font-weight: 600;
+  background: light-dark(#f5f4fc, #272d42);
+}
+.aeon-editor .aeon-fixes button {
+  display: block;
+  color: var(--aeon-accent);
+  background: transparent;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  padding: 6px 10px;
+  text-align: left;
+}
+.aeon-editor .aeon-fixes > button { width: 100%; padding-inline: 14px; overflow-wrap: anywhere }
+.aeon-editor .aeon-fixes button:hover, .aeon-editor .aeon-fixes button:focus { background: light-dark(#ece9ff, #363254) }
+
+.cm-editor.aeon-editor[data-aeon-theme=dark] { color-scheme: dark }
+.cm-editor.aeon-editor .cm-content { caret-color: currentColor }
+.cm-editor.aeon-editor .cm-cursor, .cm-editor.aeon-editor .cm-dropCursor { border-left-color: currentColor }
+.cm-editor.aeon-editor .cm-panels, .cm-editor.aeon-editor .cm-tooltip { background-color: var(--aeon-panel); color: inherit }
+.cm-editor.aeon-editor .cm-searchMatch { background-color: light-dark(#ffce6055, #ffc56042) }
+.cm-editor.aeon-editor .cm-searchMatch-selected { background-color: light-dark(#ffce6099, #ed9d4280) }
+.cm-editor.aeon-editor .cm-selectionMatch { background-color: light-dark(#7f65ce24, #b4a2ff40) }
+.cm-editor.aeon-editor .cm-tooltip .cm-completionMatchedText { color: inherit }
+.cm-editor.aeon-editor .cm-panels input, .cm-editor.aeon-editor .cm-panels .cm-button {
+  background: var(--aeon-surface); color: inherit; border-color: light-dark(#a79ace, #8174b8)
+}
+
+.cm-editor.aeon-editor .aeon-diagnostic-gutter { color: light-dark(#ac263c, #ff9b9b); font-weight: 700 }
+.cm-editor.aeon-editor .aeon-diagnostic-line,
+.cm-editor.aeon-editor .aeon-diagnostic-end::after {
+  color: light-dark(#ac263c, #ff9b9b);
+  background: light-dark(#ffe5e5, rgb(185 28 28 / 32%));
+  box-shadow: 0 0 0 2px rgb(248 113 113 / 18%)
+}
+.cm-editor.aeon-editor .aeon-diagnostic-line * { color: inherit }
+.cm-editor.aeon-editor .aeon-diagnostic-end::after { content: ""; border-inline-end: 2px solid currentColor }
