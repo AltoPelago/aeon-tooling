@@ -235,6 +235,15 @@ export function checkAndComments(analyze, parseAnd) {
     }
   })
 
+  test('the first list insertion counts even without following items', () => {
+    for (const n of [65529, 65530]) {
+      const list = '//# ' + '1'.repeat(n) + '. a'
+      const view = editor(list, list.length)
+      assert.equal(view.enter(), n === 65529)
+      assert.equal(view.state.doc.length - list.length, n === 65529 ? 65536 : 0)
+    }
+  })
+
   test('cell padding preserves long internal spaces', () => {
     const value = 'x' + ' '.repeat(8192) + 'y'
     const doc = '//# | A |\n//# | --- |\n//# | ' + value + ' |'

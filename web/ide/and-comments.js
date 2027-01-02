@@ -336,6 +336,7 @@ function blockKey(view, findDoc, parseAnd, key) {
   const ordinal = number ? BigInt(number) + 1n : null
   const nextMarker = ordinal ? ordinal + '.' : marker
   const insert = exit ? '' : '\n' + nextLine + nextMarker + ' '
+  if (insert.length > v1.budgets.maxDocumentSize) return false
   const changes = [{ from, to: exit ? end : from, insert }]
   if (ordinal && !exit && !renumberFollowing(state, site, line, nextLine, ordinal, changes)) return false
   view.dispatch(state.update({
