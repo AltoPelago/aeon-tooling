@@ -610,3 +610,11 @@ site in `web/ide/dist`. Serve that directory at the web root over HTTP.
   before closing the document. The dot shows changes since
   opening the document. A download request leaves the discard warning active
   because the browser does not tell the editor whether you kept the file.
+
+### Large edit limits
+
+Formatting declines nesting beyond 256 levels. Rename accepts names of up to
+1,024 Unicode code points and limits the combined replacement text to
+8,388,608 UTF-16 code units. Table alignment and list renumbering skip
+automatic edits when the comment group or generated replacement text exceeds
+65,536 UTF-16 code units. These checks run before applying edits.

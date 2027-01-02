@@ -5,7 +5,7 @@ const options = {
   budgets: { maxDocumentSize: 65536, maxInlineDepth: 32, maxNestingDepth: 32 }
 }
 
-// Group only for display. Completions and editing still use individual lexer sites.
+// Use the same line groups as the editing commands.
 export function previewSites(source, comments, parseAnd) {
   const sites = []
   if (!parseAnd) return sites
@@ -14,8 +14,7 @@ export function previewSites(source, comments, parseAnd) {
     let last = first
     const start = i
     if (first.line) {
-      while (comments[i + 1]?.line &&
-             /^\r?\n[ \t]*$/.test(source.slice(last.to, comments[i + 1].from - 3))) {
+      while (last.to < first.group?.to) {
         last = comments[++i]
       }
     } else if (source.slice(first.to, first.to + 2) !== '#/') continue

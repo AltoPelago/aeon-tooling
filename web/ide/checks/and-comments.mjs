@@ -206,6 +206,43 @@ export function checkAndComments(analyze, parseAnd) {
     return view
   }
 
+  test('line comment controls respect fenced code and a header after AEON text', () => {
+    const doc = ['```', '| a | b |', '|   |   |', '| c | d |', '```'].map(t => '//# ' + t).join('\n')
+    const code = editor(doc, doc.indexOf('|   |') + 2)
+    assert.equal(code.deleteForward(), false)
+    assert.equal(code.tab(), false)
+    assert.equal(code.type('|'), false)
+    assert.equal(menu('//# ```\n//# ['), null)
+    assert.equal(editor('//# ```\n//# - code', 17).enter(), false)
+    const table = 'a=1 //# | a | b |\n//# | --- | --- |\n//# | c | d |'
+    const view = editor(table, table.length)
+    assert.ok(view.type('|'))
+    const lines = view.state.sliceDoc().split('\n')
+    assert.ok(lines[0].startsWith('a=1 //# '))
+    assert.deepEqual(lines.map(line => line.split('|').length), [5, 5, 5])
+  })
+
+  test('oversized padding and numbering edits are declined atomically', () => {
+    for (const n of [256, 512]) {
+      const table = ' '.repeat(n) + '//# | a |\n//# | --- |' + '\n//# | b |'.repeat(n)
+      const rows = editor(table, table.indexOf('\n') - 2)
+      assert.equal(rows.tab(), false)
+      assert.equal(rows.state.sliceDoc(), table)
+      const list = '//# ' + '1'.repeat(n) + '. text' + '\n//# 2. item'.repeat(n)
+      const numbered = editor(list, list.indexOf('\n'))
+      assert.equal(numbered.enter(), false)
+      assert.equal(numbered.state.sliceDoc(), list)
+    }
+  })
+
+  test('cell padding preserves long internal spaces', () => {
+    const value = 'x' + ' '.repeat(8192) + 'y'
+    const doc = '//# | A |\n//# | --- |\n//# | ' + value + ' |'
+    const view = editor(doc, 6)
+    assert.ok(view.tab())
+    assert.ok(view.state.sliceDoc().includes(value))
+  })
+
   test('Delete removes empty data rows and moves down in the same column, or up at the end', () => {
     for (const [prefix, join, end] of [['/#\n  ', '\n  ', '\n#/'], ['  //# ', '\n  //# ', '']]) {
       const rows = ['| Name | Qty |', '| --- | --- |', '| Apple | 12 |', '| Pear | 3 |']

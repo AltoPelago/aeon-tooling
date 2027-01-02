@@ -20,7 +20,7 @@ import { autocompletion, startCompletion } from '@codemirror/autocomplete'
 import { aeonPairs, attributes, indentation } from './indentation.js'
 import { setDiagnostics, lintGutter } from '@codemirror/lint'
 import { tokenize } from '@altopelago/aeon-lexer'
-import { grammar, local, docCommentRange } from './grammar.js'
+import { grammar, local, docCommentRange, groupDocComments } from './grammar.js'
 import { hint, insertSpacedBinding, suggestions, typeOptions } from './hints.js'
 
 export { capabilityDefaults }
@@ -138,11 +138,9 @@ export function createEditor({
   function findDocComment(state, from, to) {
     const contains = site => site && site.from <= from && to <= site.to
     if (currentDocs) return currentDocs.find(contains)
-    const { tokens } = tokenize(state.sliceDoc(), { ...grammar, includeComments: true })
-    for (const token of tokens) {
-      const site = docCommentRange(token)
-      if (contains(site)) return site
-    }
+    const source = state.sliceDoc()
+    const { tokens } = tokenize(source, { ...grammar, includeComments: true })
+    return groupDocComments(source, tokens.map(docCommentRange).filter(Boolean)).find(contains)
   }
 
   const nav = navigation(onReferences, run => {

@@ -41,7 +41,10 @@ function acceptsInline(parseAnd, before, after) {
 }
 
 function commentBody(state, site, from) {
-  const lines = state.sliceDoc(site.from, from).split('\n')
+  const lines = state.sliceDoc(site.group?.from ?? site.from, from).split('\n')
+  if (site.group) {
+    for (let i = 1; i < lines.length; i++) lines[i] = lines[i].replace(/^[ \t]*\/\/#/, '')
+  }
   // Strip the enclosing AEON comment margin, preserving relative indentation.
   const margin = lines.find(s => s.trim())?.match(/^ */)[0] ?? ''
   const body = lines.map(s => s.startsWith(margin) ? s.slice(margin.length) : s).join('\n').trimStart()
@@ -71,8 +74,10 @@ function tableRow(state, from, to) {
     if (text[i] === '\\' && i + 1 < text.length) { i++; continue }
     if (text[i] !== '|' && i !== text.length) continue
     if (i === text.length && start === i) break
-    const raw = text.slice(start, i)
-    cells.push({ offset: start, value: raw.replace(/^ +| +$/g, '') })
+    let left = start, right = i
+    while (left < right && text[left] === ' ') left++
+    while (right > left && text[right - 1] === ' ') right--
+    cells.push({ offset: start, value: text.slice(left, right) })
     start = i + 1
   }
   return { from, to, text, cells, rule: cells.every(cell => cell.value === '---') }
@@ -85,9 +90,8 @@ function tableRows(state, site, line, current) {
       const other = state.doc.line(n)
       let from = Math.max(site.from, other.from), to = Math.min(site.to, other.to)
       if (site.line) {
-        const match = other.text.match(/^[ \t]*\/\/#/)
-        if (!match) break
-        from = other.from + match[0].length
+        if (!site.group || other.to < site.group.from || other.from >= site.group.to) break
+        from = other.from < site.group.from ? site.group.from : other.from + other.text.indexOf('//#') + 3
         to = other.to
       }
       if (from >= to) break
@@ -155,14 +159,16 @@ function tableKey(view, site, start, end, parseAnd, key) {
     let column = 0
     if (active >= 0) {
       const left = state.sliceDoc(current.from + cells[active].offset, head)
-      if ((left.match(/\\+$/)?.[0].length ?? 0) % 2) return false
+      let slash = left.length
+      while (slash && left[slash - 1] === '\\') slash--
+      if ((left.length - slash) % 2) return false
 
       // Cell offsets exclude escaped pipes. Accept padding on either side of
       // a divider without splitting a value in the middle.
       const right = cells[active + 1]
       const boundary = right ? current.from + right.offset - 1 : end
       if (!left.length || (active === 0 && !left.trim() && head < boundary)) column = active
-      else if (/^\s*\|?\s*$/.test(state.sliceDoc(head, boundary))) column = active + 1
+      else if (['', '|'].includes(state.sliceDoc(head, boundary).trim())) column = active + 1
       else if (!left.trim()) column = active
       else return false
     }
@@ -230,7 +236,15 @@ function alignTable(view, rows, { target, column, append, prepend, exit, prefix,
     return width
   })
   // A single long value can multiply the output size across thousands of rows.
-  if ((position - left) * rows.length > v1.budgets.maxDocumentSize) return false
+  let size = 0
+  for (const row of rows) {
+    size += left - row.indent + 1
+    for (const [i, cell] of row.cells.entries())
+      size += cell.value.length + widths[i] - cell.width + 3
+  }
+  if (append || prepend)
+    size += position - left + prefix.length + Math.max(0, left - countColumn(prefix, state.tabSize))
+  if (size > v1.budgets.maxDocumentSize) return false
   const changes = []
   let offset = 0
   for (const row of rows) {
@@ -263,11 +277,11 @@ function alignTable(view, rows, { target, column, append, prepend, exit, prefix,
   return true
 }
 
-function renumberFollowing(state, site, line, nextLine, ordinal) {
-  const changes = []
+function renumberFollowing(state, site, line, nextLine, ordinal, changes) {
+  let remaining = v1.budgets.maxDocumentSize - changes[0].insert.length
   for (let n = line.number + 1; n <= state.doc.lines; n++) {
     const other = state.doc.line(n)
-    if (!site.line && other.from >= site.to) break
+    if (other.from >= (site.group?.to ?? site.to)) break
     if (!other.text.startsWith(nextLine)) break
     const text = other.text.slice(nextLine.length)
     // Indented continuation lines belong to the preceding item.
@@ -276,9 +290,12 @@ function renumberFollowing(state, site, line, nextLine, ordinal) {
     if (!digits) break
     const from = other.from + nextLine.length
     ordinal++
-    changes.push({ from, to: from + digits.length, insert: String(ordinal) })
+    const insert = String(ordinal)
+    remaining -= insert.length
+    if (remaining < 0) return false
+    changes.push({ from, to: from + digits.length, insert })
   }
-  return changes
+  return true
 }
 
 function blockKey(view, findDoc, parseAnd, key) {
@@ -290,7 +307,7 @@ function blockKey(view, findDoc, parseAnd, key) {
   if (key === 'Backspace' && !/^[ \t]*(?:\||#\/|$)/.test(line.text.slice(head - line.from))) return false
   if (!/\||(?:[->]|\d\.) /.test(line.text)) return false
   const site = findDoc(state, head, head)
-  if (!site || head - site.from > v1.budgets.maxDocumentSize) return false
+  if (!site || (site.group ?? site).to - (site.group ?? site).from > v1.budgets.maxDocumentSize) return false
   const start = Math.max(site.from, line.from)
   const end = Math.min(site.to, line.to)
   if (/^[ \t]*\|/.test(state.sliceDoc(start, end))) return tableKey(view, site, start, end, parseAnd, key)
@@ -320,7 +337,7 @@ function blockKey(view, findDoc, parseAnd, key) {
   const nextMarker = ordinal ? ordinal + '.' : marker
   const insert = exit ? '' : '\n' + nextLine + nextMarker + ' '
   const changes = [{ from, to: exit ? end : from, insert }]
-  if (ordinal && !exit) changes.push(...renumberFollowing(state, site, line, nextLine, ordinal))
+  if (ordinal && !exit && !renumberFollowing(state, site, line, nextLine, ordinal, changes)) return false
   view.dispatch(state.update({
     changes, selection: { anchor: above ? content : from + insert.length },
     scrollIntoView: true, userEvent: 'input'
@@ -374,7 +391,7 @@ export function andShortcuts(findDoc, parseAnd) {
 function selectionMenu(state, site, parseAnd) {
   const { from, to } = state.selection.main
   if (!parseAnd || state.selection.ranges.length !== 1 || from === to ||
-      from < site.from || to > site.to || to - site.from > v1.budgets.maxDocumentSize) return null
+      from < site.from || to > site.to || to - (site.group?.from ?? site.from) > v1.budgets.maxDocumentSize) return null
   const line = state.doc.lineAt(from)
   if (to > line.to) return null
   const { body } = commentBody(state, site, from)
@@ -401,7 +418,7 @@ export function andSuggestions(context, site, parseAnd) {
   const { state, pos, explicit } = context
   if (!state.selection.main.empty) return explicit ? selectionMenu(state, site, parseAnd) : null
   // Bound the amount of comment text parsed on the editor thread.
-  if (pos - site.from > v1.budgets.maxDocumentSize) return null
+  if (pos - (site.group?.from ?? site.from) > v1.budgets.maxDocumentSize) return null
   const line = state.doc.lineAt(pos)
   const left = state.sliceDoc(Math.max(site.from, line.from), pos)
   const right = state.sliceDoc(pos, Math.min(site.to, line.to))

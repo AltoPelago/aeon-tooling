@@ -9,6 +9,11 @@ export function checkFormat(planFormat) {
     return EditorState.create({ doc }).update({ changes: result.changes }).state.sliceDoc()
   }
 
+  test('formatting stops before expanding invalid nesting into indentation', () => {
+    for (const n of [600, 1200]) assert.equal(planFormat('a=' + '[\n'.repeat(n) + '1' + ']'.repeat(n)).ok, false)
+    assert.ok(planFormat('a=' + '[\n'.repeat(100) + '1' + ']'.repeat(100)).ok)
+  })
+
   test('format nested values, types and references without changing line breaks', () => {
     const source = '  root={  \n\ttags : list<string>=[ "a",  "b" ]\n \ninfo={n=1,b=true}\n }\nref=~root.info.n\n'
     const expected = 'root = {\n  tags:list<string> = ["a", "b"]\n\n  info = { n = 1, b = true }\n}\nref = ~root.info.n\n'

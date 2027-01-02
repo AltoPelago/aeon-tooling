@@ -11,7 +11,7 @@ import { compile } from '@altopelago/aeon-core'
 import { highlightAeon } from '@altopelago/aeon-highlight'
 
 import { structureRanges } from './structure.js'
-import { grammar, local, docCommentRange } from './grammar.js'
+import { grammar, local, docCommentRange, groupDocComments } from './grammar.js'
 
 // Convert the highlighter's escaped spans to source offsets without injecting HTML.
 export function marks(source) {
@@ -239,6 +239,7 @@ export function analyze(source) {
     const prefix = line ? '//' : '/'
     commentStarts.set(start.offset + prefix.length, { prefix, host })
   }
+  groupDocComments(source, docComments)
   const targets = new Map()
   for (const event of events) recordTarget(targets, event.value)
   const recover = errors.length && !exceedsLimit(errors) &&

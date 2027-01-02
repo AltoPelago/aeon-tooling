@@ -69,7 +69,11 @@ export function planFormat(source, ranges) {
         edit(from, start, spacing(previous, type, gap))
       }
     }
-    if (openers.has(type)) stack.push(openers.get(type))
+    if (openers.has(type)) {
+      // Match the compiler's default value depth before expanding indentation.
+      if (stack.length >= 256) return { ok: false, message: 'Nesting is too deep to format safely.' }
+      stack.push(openers.get(type))
+    }
     previous = type
     end = span.end.offset
   }

@@ -10,6 +10,14 @@ export function checkRename(planRename) {
     return state.update({ changes: result.changes }).state.sliceDoc()
   }
 
+  test('rename checks code points and total expansion before building repeated replacements', () => {
+    const doc = 'a=1\nb=[' + '~a,'.repeat(128) + '~a]'
+    assert.match(planRename(doc, 0, 'x'.repeat(2048)).message, /1024/)
+    assert.ok(planRename('a=1', 0, '🌒'.repeat(1024)).ok)
+    assert.equal(planRename('a=1', 0, '🌒'.repeat(1025)).ok, false)
+    assert.equal(planRename('a=1\nb=[' + '~a,'.repeat(8500) + '~a]', 0, 'x'.repeat(1024)).ok, false)
+  })
+
   test('rename matches exact paths, including parent segments in descendant references', () => {
     const doc = [
       'a = { id = "🌒" }', 'other = { id = 2 }', 'copy = ~a.id', 'pointer = ~>a',

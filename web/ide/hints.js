@@ -65,7 +65,7 @@ function pairedCompletion(lead, value, closeNode = false) {
       annotations: pickedCompletion.of(option)
     })
     const pair = insertBracket(intro.state, value.at(-2))
-    if (pair) view.dispatch(outer ? [outer, intro, pair] : [intro, pair])
+    if (pair && (!closeNode || outer)) view.dispatch(outer ? [outer, intro, pair] : [intro, pair])
     else snippet(lead + value.slice(0, -1) + '${}' + value.at(-1) + (closeNode ? '>' : ''))(view, option, from, to)
   }
 }
@@ -132,9 +132,9 @@ export function insertSpacedBinding(view, from, to, text, heads) {
   if (state.readOnly || view.composing || from !== to || state.selection.ranges.length !== 1 ||
       !state.selection.main.empty || state.selection.main.head !== from) return false
   const line = state.doc.lineAt(from)
-  const gap = /[ \t]+$/.exec(state.sliceDoc(line.from, from))
-  if (!gap || !gap.index) return false
-  const end = line.from + gap.index
+  let end = from
+  while (end > line.from && /[ \t]/.test(line.text[end - line.from - 1])) end--
+  if (end === from || end === line.from) return false
   if (!heads) {
     const source = state.sliceDoc(0, end)
     const { tokens, errors } = tokenize(source, grammar)

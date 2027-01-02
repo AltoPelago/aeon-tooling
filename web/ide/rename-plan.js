@@ -91,6 +91,9 @@ export function planRename(source, pos, newName) {
   if (newName === undefined) return result
   if (typeof newName !== 'string' || !newName.trim() || /[\x00-\x1f\x7f]/.test(newName))
     return fail('Enter a nonblank name without control characters.')
+  // The compiler counts Unicode code points, not UTF-16 code units.
+  if (newName.length > 2048 || Array.from(newName).length > 1024)
+    return fail('Binding names cannot exceed 1024 code points.')
   if (name === newName) return { ...result, changes: [] }
 
   const suffix = formatReferenceTargetPath([name]).slice(1)
@@ -98,9 +101,18 @@ export function planRename(source, pos, newName) {
   const nextPath = path.slice(0, -suffix.length) + formatReferenceTargetPath([newName]).slice(1)
   if (order.targets.has(nextPath)) return fail('A binding with this name already exists here.')
 
-  const changes = [definition, ...uses].map((site, i) => ({
-    from: site.from, to: site.to, insert: spelling(newName, site, i > 0)
-  })).sort((a, b) => a.from - b.from)
+  // Reuse identical spellings and bound the replacement text before joining it.
+  const variants = new Map(), changes = []
+  let remaining = 8 * 1024 * 1024
+  for (const site of [definition, ...uses]) {
+    const variant = site.quote || (site === definition || site.afterRoot ? 'key' : 'member')
+    if (!variants.has(variant)) variants.set(variant, spelling(newName, site, site !== definition))
+    const insert = variants.get(variant)
+    remaining -= insert.length
+    if (remaining < 0) return fail('Rename would insert too much text in one edit.')
+    changes.push({ from: site.from, to: site.to, insert })
+  }
+  changes.sort((a, b) => a.from - b.from)
   const parts = []
   let end = 0
   for (const change of changes) {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { insertBracket, insertCompletionText } from '@codemirror/autocomplete'
-import { editorSetup } from '../editor-setup.js'
+import { coreSetup, editorSetup } from '../editor-setup.js'
 import { aeonPairs, insertChildren, indentation } from '../indentation.js'
 
 export function checkNodes(analyze, suggestions) {
@@ -10,12 +10,12 @@ export function checkNodes(analyze, suggestions) {
     const analysis = structuredClone(analyze(before + after))
     return suggestions(before.split('\n').at(-1), analysis, false, before.length, after)?.options ?? []
   }
-  function accept(before, after, label) {
+  function accept(before, after, label, pairs = true) {
     const pos = before.length
     const option = options(before, after).find(o => o.label === label)
     const view = {
       state: EditorState.create({
-        doc: before + after, selection: { anchor: pos }, extensions: [editorSetup, aeonPairs, indentation]
+        doc: before + after, selection: { anchor: pos }, extensions: pairs ? [editorSetup, aeonPairs, indentation] : [coreSetup, indentation]
       }),
       dispatch(tr) {
         this.state = Array.isArray(tr) ? tr.at(-1).state : this.state.update(tr).state
@@ -25,6 +25,14 @@ export function checkNodes(analyze, suggestions) {
     else view.dispatch(insertCompletionText(view.state, option.apply, pos, pos))
     return view.state
   }
+
+  test('node attribute completion includes the node closer even with automatic pairs off', () => {
+    for (const after of ['', '>']) {
+      const state = accept('<card', after, '@{}', false)
+      assert.equal(state.sliceDoc(), '<card@{}>')
+      assert.equal(state.selection.main.head, 7)
+    }
+  })
 
   test('anonymous container heads offer types and assignment templates', () => {
     const doc = 'a:name = "Bob"\n'

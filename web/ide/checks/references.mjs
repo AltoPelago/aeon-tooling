@@ -12,6 +12,15 @@ export function checkReferences(analyze, suggestions) {
     return offset => groupAt(hits, offset)
   }
 
+  test('a named node and its references point to the tag token', () => {
+    for (const name of ['card', '"card"']) {
+      const doc = '<' + name + '>\nx = ~card'
+      const at = lookup(doc)
+      assert.equal(at(2), at(doc.indexOf('~')))
+      assert.deepEqual(at(2).definition, { from: 1, to: 1 + name.length })
+    }
+  })
+
   test('navigation groups direct clone and pointer uses by exact key across nested paths', () => {
     const doc = 'a = { name = "🌍" }\nb = { name = 2 }\nx = ~a.name\ny = ~>a.name\nz = ~b.name\nc = ~x'
     const at = lookup(doc)

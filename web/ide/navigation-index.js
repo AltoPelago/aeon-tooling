@@ -46,7 +46,8 @@ export function navigationIndex(events, tokens, errors, crumbs) {
     const from = binding?.span.start.offset ?? value.span.start.offset
     const token = tokens[tokenAt.get(from)]
     if (!token || token.type === 'EOF') continue
-    const definition = { from, to: token.span.end.offset }
+    const key = !indexed && token.type === 'LeftAngle' ? tokens[tokenAt.get(from) + 1] : token
+    const definition = { from: key.span.start.offset, to: key.span.end.offset }
     const group = { path, definition, references: [] }
     const datatype = binding?.datatype
     addBindingHovers(hovers, tokens, tokenAt, group, value, datatype?.name ?? datatype, !indexed)
